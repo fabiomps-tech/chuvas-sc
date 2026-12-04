@@ -1,0 +1,8 @@
+[build]
+  publish = "docs"
+
+[[redirects]]
+  from = "/*"
+  to = "https://script.google.com/macros/s/AKfycbxeusJ2owjot4Oz_GzCl00vHcFKXLU8Jh8wkjZ2aRegDWS52AmwnFoDFxoTq6BdpS8t/exec"
+  status = 302
+  force = true
