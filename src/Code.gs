@@ -26,6 +26,8 @@ const CONFIG = {
   URL_PUBLICA_CEMADEN: 'https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=SP',
   URL_PED_CEMADEN: 'https://sws.cemaden.gov.br/PED/rest/pcds-acum/acumulados-recentes?codibge=3548906',
   URL_GRAFICO_BASE: 'https://resources.cemaden.gov.br/graficos/interativo/grafico_CEMADEN.php?idpcd=',
+  URL_HORARIO_CEMADEN_BASE: 'https://mapservices.cemaden.gov.br/MapaInterativoWS/resources/horario/',
+  JANELA_HORAS_CEMADEN: 72,
   ABA_HISTORICO: 'Historico_Diario',
   ABA_ULTIMA_COLETA: 'Ultima_Coleta',
   HORA_GATILHO_DIARIO: 23,
@@ -1669,4 +1671,332 @@ function resolverIdPorCodigoCemaden_(codEstacao, nomeEstacao) {
   if (norm === 'CIDADE JARDIM') return '7274';
   if (norm === 'AGUA VERMELHA') return '7275';
   return cod || '0';
+}
+
+/* ============================================================================
+ * HORÁRIOS DAS CHUVAS NO DIA (API HORÁRIA CEMADEN EM HORÁRIO DE BRASÍLIA)
+ * ============================================================================ */
+
+/**
+ * Busca os acumulados horários das estações ativas de São Carlos nas últimas 72h
+ * no endpoint horário do CEMADEN, converte de UTC para America/Sao_Paulo (UTC-3)
+ * e retorna a grade das 24 horas do dia selecionado + resumo do dia.
+ *
+ * @param {string} dataIsoOpcional Data no formato 'yyyy-MM-dd' (opcional).
+ * @return {Object} Grade horária de 24h e dias disponíveis.
+ */
+function obterHorariosChuvaDia(dataIsoOpcional) {
+  const estrutura = garantirEstruturaPlanilha_();
+  let estacoesUltima = lerRegistrosAba_(estrutura.abaUltima);
+
+  if (estacoesUltima.length === 0) {
+    coletarDadosCemaden();
+    estacoesUltima = lerRegistrosAba_(estrutura.abaUltima);
+  }
+
+  const agora = new Date();
+  construirMapaInativas_(estacoesUltima, agora);
+
+  const estacoesAtivas = estacoesUltima.filter(function (est) {
+    return !est.inativa && est.id;
+  });
+
+  const alvos = estacoesAtivas.length > 0
+    ? estacoesAtivas
+    : [
+        { id: '7274', nome: 'Cidade Jardim' },
+        { id: '7273', nome: 'Jardim São Paulo' }
+      ];
+
+  const requisicoes = alvos.map(function (est) {
+    return {
+      url: CONFIG.URL_HORARIO_CEMADEN_BASE + encodeURIComponent(String(est.id)) + '/' + CONFIG.JANELA_HORAS_CEMADEN,
+      method: 'get',
+      muteHttpExceptions: true,
+      headers: { Accept: 'application/json' }
+    };
+  });
+
+  let respostas;
+  try {
+    respostas = UrlFetchApp.fetchAll(requisicoes);
+  } catch (erroRede) {
+    throw new Error('Falha ao consultar os horários de chuva no CEMADEN: ' + erroRede.message);
+  }
+
+  const porDiaHoraEstacao = {};
+  const estacoesConsultadasMapa = {};
+
+  for (let i = 0; i < respostas.length; i++) {
+    const resp = respostas[i];
+    const alvo = alvos[i];
+    const nomeEst = normalizarNomeEstacaoCanonico_(alvo.nome || ('Estação ' + alvo.id));
+    estacoesConsultadasMapa[nomeEst] = true;
+
+    if (!resp || resp.getResponseCode() < 200 || resp.getResponseCode() >= 300) {
+      continue;
+    }
+
+    const texto = resp.getContentText('UTF-8') || '';
+    if (!texto.trim()) {
+      continue;
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(texto);
+    } catch (_erroJson) {
+      continue;
+    }
+
+    incorporarSerieHorariaCemaden_(payload, nomeEst, porDiaHoraEstacao);
+  }
+
+  const estacoesLista = Object.keys(estacoesConsultadasMapa).sort(function (a, b) {
+    return a.localeCompare(b, 'pt-BR');
+  });
+
+  return montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpcional, agora);
+}
+
+/**
+ * Converte cada leitura (datas[d], horarios[h]) de UTC para America/Sao_Paulo
+ * e registra no mapa porDiaHoraEstacao[dataLocal][horaLocal][nomeEst].
+ */
+function incorporarSerieHorariaCemaden_(payload, nomeEst, porDiaHoraEstacao) {
+  if (!payload || !Array.isArray(payload.datas) || !Array.isArray(payload.horarios) || !Array.isArray(payload.acumulados)) {
+    return;
+  }
+
+  for (let d = 0; d < payload.datas.length; d++) {
+    const dataBr = String(payload.datas[d] || '').trim();
+    const matchData = dataBr.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!matchData) {
+      continue;
+    }
+    const diaUtc = Number(matchData[1]);
+    const mesUtc = Number(matchData[2]);
+    const anoUtc = Number(matchData[3]);
+
+    const linhaAcum = Array.isArray(payload.acumulados[d]) ? payload.acumulados[d] : [];
+
+    for (let h = 0; h < payload.horarios.length; h++) {
+      const valorBruto = linhaAcum[h];
+      if (valorBruto === null || valorBruto === undefined || valorBruto === '') {
+        continue;
+      }
+      const num = Number(valorBruto);
+      if (!isFinite(num) || num < 0) {
+        continue;
+      }
+
+      const matchHora = String(payload.horarios[h] || '').match(/(\d{1,2})/);
+      if (!matchHora) {
+        continue;
+      }
+      const horaUtc = Number(matchHora[1]);
+      const instante = new Date(Date.UTC(anoUtc, mesUtc - 1, diaUtc, horaUtc, 0, 0));
+
+      const dataLocal = Utilities.formatDate(instante, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+      const horaLocal = Utilities.formatDate(instante, CONFIG.TIMEZONE, 'HH');
+
+      if (!porDiaHoraEstacao[dataLocal]) {
+        porDiaHoraEstacao[dataLocal] = {};
+      }
+      if (!porDiaHoraEstacao[dataLocal][horaLocal]) {
+        porDiaHoraEstacao[dataLocal][horaLocal] = {};
+      }
+
+      porDiaHoraEstacao[dataLocal][horaLocal][nomeEst] = Number(num.toFixed(2));
+    }
+  }
+}
+
+/**
+ * Monta os dias disponíveis, a grade contínua de 24 horas e o resumo de picos.
+ */
+function montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpcional, agoraDate) {
+  const hojeIso = Utilities.formatDate(agoraDate, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const ontemDate = new Date(agoraDate.getTime() - 24 * 60 * 60 * 1000);
+  const ontemIso = Utilities.formatDate(ontemDate, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+
+  const datasOrdenadasDesc = Object.keys(porDiaHoraEstacao).sort().reverse();
+
+  if (datasOrdenadasDesc.length === 0) {
+    return {
+      sucesso: true,
+      dataSelecionada: hojeIso,
+      rotuloData: formatarRotuloDiaHorario_(hojeIso, hojeIso, ontemIso),
+      diasDisponiveis: [],
+      estacoes: estacoesLista,
+      grade24h: [],
+      resumo: {
+        totalHorasComChuva: 0,
+        primeiraHora: '',
+        ultimaHora: '',
+        horaPico: '',
+        picoMm: 0,
+        estacaoPico: '',
+        totaisPorEstacao: {}
+      }
+    };
+  }
+
+  const diasDisponiveis = datasOrdenadasDesc.map(function (dataIso) {
+    const mapaHoras = porDiaHoraEstacao[dataIso] || {};
+    let horasComChuva = 0;
+    let maiorAcumuladoDia = 0;
+    const somaEstacoesDia = {};
+
+    Object.keys(mapaHoras).forEach(function (hr) {
+      const porEst = mapaHoras[hr];
+      let choveuNaHora = false;
+      estacoesLista.forEach(function (nomeEst) {
+        if (porEst[nomeEst] !== undefined) {
+          const val = Number(porEst[nomeEst]) || 0;
+          somaEstacoesDia[nomeEst] = (somaEstacoesDia[nomeEst] || 0) + val;
+          if (val > 0) {
+            choveuNaHora = true;
+          }
+        }
+      });
+      if (choveuNaHora) {
+        horasComChuva++;
+      }
+    });
+
+    Object.keys(somaEstacoesDia).forEach(function (nomeEst) {
+      if (somaEstacoesDia[nomeEst] > maiorAcumuladoDia) {
+        maiorAcumuladoDia = somaEstacoesDia[nomeEst];
+      }
+    });
+
+    return {
+      data: dataIso,
+      rotulo: formatarRotuloDiaHorario_(dataIso, hojeIso, ontemIso),
+      horasComChuva: horasComChuva,
+      maiorAcumuladoDia: Number(maiorAcumuladoDia.toFixed(1))
+    };
+  });
+
+  const pedido = String(dataIsoOpcional || '').trim();
+  let dataSelecionada = '';
+  if (pedido && porDiaHoraEstacao[pedido]) {
+    dataSelecionada = pedido;
+  } else if (porDiaHoraEstacao[hojeIso]) {
+    dataSelecionada = hojeIso;
+  } else {
+    dataSelecionada = datasOrdenadasDesc[0];
+  }
+
+  const mapaDia = porDiaHoraEstacao[dataSelecionada] || {};
+  const grade24h = [];
+  const totaisPorEstacao = {};
+  estacoesLista.forEach(function (nomeEst) {
+    totaisPorEstacao[nomeEst] = 0;
+  });
+
+  let totalHorasComChuva = 0;
+  let primeiraHora = '';
+  let ultimaHora = '';
+  let horaPico = '';
+  let picoMm = 0;
+  let estacaoPico = '';
+
+  for (let h = 0; h < 24; h++) {
+    const horaStr = String(h).padStart(2, '0');
+    const intervalo = horaStr + ':00 – ' + horaStr + ':59';
+    const mapaHora = mapaDia[horaStr] || {};
+    const porEstacao = {};
+
+    let somaHora = 0;
+    let qtdHora = 0;
+    let maximaHora = 0;
+    let estMaxHora = '';
+
+    for (let j = 0; j < estacoesLista.length; j++) {
+      const nomeEst = estacoesLista[j];
+      if (mapaHora[nomeEst] !== undefined) {
+        const val = Number(mapaHora[nomeEst]);
+        porEstacao[nomeEst] = Number(val.toFixed(1));
+        totaisPorEstacao[nomeEst] = Number((totaisPorEstacao[nomeEst] + val).toFixed(1));
+        somaHora += val;
+        qtdHora++;
+        if (val > maximaHora) {
+          maximaHora = val;
+          estMaxHora = nomeEst;
+        }
+      } else {
+        porEstacao[nomeEst] = null;
+      }
+    }
+
+    const mediaHora = qtdHora > 0 ? Number((somaHora / qtdHora).toFixed(2)) : 0;
+    const teveChuva = maximaHora > 0;
+
+    if (teveChuva) {
+      totalHorasComChuva++;
+      if (!primeiraHora) {
+        primeiraHora = intervalo;
+      }
+      ultimaHora = intervalo;
+      if (maximaHora > picoMm) {
+        picoMm = Number(maximaHora.toFixed(1));
+        horaPico = intervalo;
+        estacaoPico = estMaxHora;
+      }
+    }
+
+    grade24h.push({
+      hora: horaStr,
+      rotuloHora: horaStr + 'h',
+      intervalo: intervalo,
+      porEstacao: porEstacao,
+      media: Number(mediaHora.toFixed(1)),
+      maxima: Number(maximaHora.toFixed(1)),
+      temLeitura: qtdHora > 0,
+      teveChuva: teveChuva,
+      intensidade: classificarIntensidadeHora_(maximaHora)
+    });
+  }
+
+  return {
+    sucesso: true,
+    dataSelecionada: dataSelecionada,
+    rotuloData: formatarRotuloDiaHorario_(dataSelecionada, hojeIso, ontemIso),
+    diasDisponiveis: diasDisponiveis,
+    estacoes: estacoesLista,
+    grade24h: grade24h,
+    resumo: {
+      totalHorasComChuva: totalHorasComChuva,
+      primeiraHora: primeiraHora,
+      ultimaHora: ultimaHora,
+      horaPico: horaPico,
+      picoMm: picoMm,
+      estacaoPico: estacaoPico,
+      totaisPorEstacao: totaisPorEstacao
+    }
+  };
+}
+
+/**
+ * Classifica o volume horário em mm/h para exibição visual.
+ */
+function classificarIntensidadeHora_(mmHora) {
+  if (mmHora > 30) return 'Muito forte';
+  if (mmHora > 15) return 'Forte';
+  if (mmHora > 5) return 'Moderada';
+  if (mmHora > 0) return 'Fraca';
+  return 'Sem chuva';
+}
+
+/**
+ * Formata rótulo curto do dia para os botões de seleção ('Hoje (04/12)', 'Ontem (03/12)', '02/12').
+ */
+function formatarRotuloDiaHorario_(dataIso, hojeIso, ontemIso) {
+  const partes = String(dataIso || '').split('-');
+  const curto = partes.length === 3 ? (partes[2] + '/' + partes[1]) : dataIso;
+  if (dataIso === hojeIso) return 'Hoje (' + curto + ')';
+  if (dataIso === ontemIso) return 'Ontem (' + curto + ')';
+  return curto;
 }

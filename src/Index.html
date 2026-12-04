@@ -538,9 +538,191 @@
       color: var(--text-muted);
     }
 
+    /* Quadro de Horário das Chuvas no Dia */
+    .panel-horarios {
+      margin-top: 18px;
+    }
+
+    .horarios-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dias-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn-dia {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-dia:hover:not(:disabled) {
+      color: var(--text-primary);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .btn-dia.is-active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #ffffff;
+    }
+
+    .btn-dia.tem-chuva:not(.is-active) {
+      border-color: rgba(56, 189, 248, 0.32);
+      color: #bae6fd;
+    }
+
+    .horarios-resumo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+
+    .horario-kpi-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .grade-24h {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .hora-cell {
+      padding: 8px 6px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.55);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .hora-cell.sem-dado {
+      opacity: 0.42;
+    }
+
+    .hora-cell .hora-lbl {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .hora-cell .hora-val {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .hora-cell.int-fraca {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+    .hora-cell.int-fraca .hora-val { color: #86efac; }
+
+    .hora-cell.int-moderada {
+      background: rgba(234, 179, 8, 0.18);
+      border-color: rgba(234, 179, 8, 0.5);
+    }
+    .hora-cell.int-moderada .hora-val { color: #fde047; }
+
+    .hora-cell.int-forte {
+      background: rgba(249, 115, 22, 0.22);
+      border-color: rgba(249, 115, 22, 0.55);
+    }
+    .hora-cell.int-forte .hora-val { color: #fdba74; }
+
+    .hora-cell.int-muito-forte {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: rgba(239, 68, 68, 0.6);
+    }
+    .hora-cell.int-muito-forte .hora-val { color: #fca5a5; }
+
+    .tabela-horarios-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .tabela-horarios {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .tabela-horarios th,
+    .tabela-horarios td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    .tabela-horarios th {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      background: rgba(15, 23, 42, 0.85);
+    }
+
+    .tabela-horarios tr:last-child td {
+      border-bottom: none;
+    }
+
+    .pill-intensidade {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .pill-intensidade.int-fraca { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+    .pill-intensidade.int-moderada { background: rgba(234, 179, 8, 0.18); color: #fde047; border-color: rgba(234, 179, 8, 0.45); }
+    .pill-intensidade.int-forte { background: rgba(249, 115, 22, 0.2); color: #fdba74; border-color: rgba(249, 115, 22, 0.5); }
+    .pill-intensidade.int-muito-forte { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border-color: rgba(239, 68, 68, 0.55); }
+    .pill-intensidade.int-sem { background: rgba(100, 116, 139, 0.18); color: #94a3b8; border-color: rgba(100, 116, 139, 0.35); }
+
+    .horarios-vazio {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.86rem;
+    }
+
     @media (max-width: 960px) {
       .charts-grid {
         grid-template-columns: 1fr;
+      }
+      .grade-24h {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
       }
       #mapa {
         height: 360px;
@@ -550,6 +732,9 @@
     @media (max-width: 760px) {
       .kpi-grid {
         grid-template-columns: 1fr;
+      }
+      .grade-24h {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
       }
       .header {
         padding: 16px;
@@ -726,6 +911,28 @@
       </div>
     </section>
 
+    <!-- Quadro de Horário das Chuvas no Dia -->
+    <section class="panel panel-horarios" aria-label="Horário das chuvas no dia">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Horário das Chuvas no Dia</h2>
+          <p id="subtituloHorarios" class="panel-subtitle">Horário de Brasília (UTC-3) • Fonte: CEMADEN</p>
+        </div>
+
+        <div class="horarios-controls">
+          <div id="botoesDiasHorarios" class="dias-pills" role="group" aria-label="Selecionar dia"></div>
+          <button id="btnAlternarTodasHoras" class="btn-dia" type="button" hidden>
+            Mostrar todas as 24h
+          </button>
+        </div>
+      </div>
+
+      <div id="statusHorarios" class="horarios-vazio">Carregando horários de chuva...</div>
+      <div id="resumoHorarios" class="horarios-resumo" hidden></div>
+      <div id="gradeHoras24" class="grade-24h" hidden></div>
+      <div id="wrapTabelaHorarios" class="tabela-horarios-wrap" hidden></div>
+    </section>
+
     <footer class="footer">
       Dados coletados do CEMADEN via Google Apps Script • Banco em Google Sheets • São Carlos/SP
     </footer>
@@ -755,6 +962,9 @@
       let dadosMensaisAtuais = null;
       const estadoEstacoes = {};
       let mostrarMediaMensal = true;
+      let dadosHorariosAtuais = null;
+      let dataHorarioSelecionada = '';
+      let mostrarTodas24Horas = false;
       let operacaoEmAndamento = false;
 
       const el = {
@@ -779,7 +989,14 @@
         kpiSubTotalEstacoes: document.getElementById('kpiSubTotalEstacoes'),
         subtituloHistorico: document.getElementById('subtituloHistorico'),
         subtituloMensal: document.getElementById('subtituloMensal'),
-        resumoMensal: document.getElementById('resumoMensal')
+        resumoMensal: document.getElementById('resumoMensal'),
+        subtituloHorarios: document.getElementById('subtituloHorarios'),
+        botoesDiasHorarios: document.getElementById('botoesDiasHorarios'),
+        btnAlternarTodasHoras: document.getElementById('btnAlternarTodasHoras'),
+        statusHorarios: document.getElementById('statusHorarios'),
+        resumoHorarios: document.getElementById('resumoHorarios'),
+        gradeHoras24: document.getElementById('gradeHoras24'),
+        wrapTabelaHorarios: document.getElementById('wrapTabelaHorarios')
       };
 
       document.addEventListener('DOMContentLoaded', iniciarAplicacao);
@@ -842,6 +1059,16 @@
           }
           lerEImportarCsv(arquivo);
           this.value = '';
+        });
+
+        el.btnAlternarTodasHoras.addEventListener('click', function () {
+          mostrarTodas24Horas = !mostrarTodas24Horas;
+          el.btnAlternarTodasHoras.textContent = mostrarTodas24Horas
+            ? 'Mostrar só com chuva'
+            : 'Mostrar todas as 24h';
+          if (dadosHorariosAtuais) {
+            renderizarTabelaHorarios(dadosHorariosAtuais);
+          }
         });
       }
 
@@ -1058,6 +1285,8 @@
           ? ('Painel atualizado (' + ativas + ' estações ativas e ' + inativas + ' sem transmissão recente).')
           : ('Painel atualizado (' + ativas + ' estações monitoradas em São Carlos).');
         definirEstadoCarregamento(false, 'is-success', mensagemPersonalizada || resumoStatus);
+
+        carregarHorariosChuva(dataHorarioSelecionada);
       }
 
       function obterCorChuva(valorMm) {
@@ -1578,6 +1807,193 @@
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      /* ========================================================================
+       * QUADRO DE HORÁRIO DAS CHUVAS NO DIA
+       * ======================================================================== */
+
+      function carregarHorariosChuva(dataIso) {
+        if (typeof google === 'undefined' || !google.script || !google.script.run) {
+          return;
+        }
+        el.statusHorarios.hidden = false;
+        el.statusHorarios.textContent = 'Consultando horários de chuva no CEMADEN...';
+
+        google.script.run
+          .withSuccessHandler(function (dados) {
+            renderizarHorariosChuva(dados);
+          })
+          .withFailureHandler(function (erro) {
+            el.statusHorarios.hidden = false;
+            el.statusHorarios.textContent = 'Não foi possível carregar os horários de chuva: ' + extrairMensagemErro(erro);
+            el.resumoHorarios.hidden = true;
+            el.gradeHoras24.hidden = true;
+            el.wrapTabelaHorarios.hidden = true;
+          })
+          .obterHorariosChuvaDia(dataIso || '');
+      }
+
+      function renderizarHorariosChuva(dados) {
+        if (!dados || !dados.sucesso) {
+          el.statusHorarios.hidden = false;
+          el.statusHorarios.textContent = 'Dados horários indisponíveis no momento.';
+          return;
+        }
+
+        dadosHorariosAtuais = dados;
+        dataHorarioSelecionada = dados.dataSelecionada || '';
+        el.subtituloHorarios.textContent =
+          (dados.rotuloData || '') + ' • Horário de Brasília (UTC-3) • Fonte: CEMADEN';
+
+        renderizarBotoesDiasHorarios(dados.diasDisponiveis || [], dataHorarioSelecionada);
+
+        const grade = Array.isArray(dados.grade24h) ? dados.grade24h : [];
+        if (grade.length === 0) {
+          el.statusHorarios.hidden = false;
+          el.statusHorarios.textContent = 'Sem leituras horárias disponíveis para o dia selecionado.';
+          el.resumoHorarios.hidden = true;
+          el.gradeHoras24.hidden = true;
+          el.wrapTabelaHorarios.hidden = true;
+          el.btnAlternarTodasHoras.hidden = true;
+          return;
+        }
+
+        el.btnAlternarTodasHoras.hidden = false;
+        el.btnAlternarTodasHoras.textContent = mostrarTodas24Horas
+          ? 'Mostrar só com chuva'
+          : 'Mostrar todas as 24h';
+
+        renderizarResumoHorarios(dados);
+        renderizarGrade24h(grade);
+        renderizarTabelaHorarios(dados);
+      }
+
+      function renderizarBotoesDiasHorarios(diasDisponiveis, dataAtiva) {
+        el.botoesDiasHorarios.innerHTML = '';
+        diasDisponiveis.forEach(function (dia) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const teveChuva = Number(dia.maiorAcumuladoDia) > 0;
+          btn.className = 'btn-dia' +
+            (dia.data === dataAtiva ? ' is-active' : '') +
+            (teveChuva ? ' tem-chuva' : '');
+
+          btn.textContent = teveChuva
+            ? (dia.rotulo + ' • ' + Number(dia.maiorAcumuladoDia).toFixed(1).replace('.', ',') + ' mm')
+            : dia.rotulo;
+
+          btn.addEventListener('click', function () {
+            if (dia.data !== dataHorarioSelecionada) {
+              carregarHorariosChuva(dia.data);
+            }
+          });
+          el.botoesDiasHorarios.appendChild(btn);
+        });
+      }
+
+      function renderizarResumoHorarios(dados) {
+        const resumo = dados.resumo || {};
+        el.resumoHorarios.innerHTML = '';
+
+        if (!resumo.totalHorasComChuva) {
+          el.statusHorarios.hidden = false;
+          el.statusHorarios.textContent = 'Não houve registro de chuva neste dia nas estações ativas.';
+          el.resumoHorarios.hidden = true;
+          return;
+        }
+
+        el.statusHorarios.hidden = true;
+        el.resumoHorarios.hidden = false;
+
+        const itens = [
+          'Horas com chuva: <strong>' + resumo.totalHorasComChuva + 'h</strong>',
+          'Janela: <strong>' + escaparHtml(resumo.primeiraHora) + '</strong> a <strong>' + escaparHtml(resumo.ultimaHora) + '</strong>',
+          'Pico: <strong>' + escaparHtml(resumo.horaPico) + '</strong> (' + formatarMm(resumo.picoMm) + ' em ' + escaparHtml(resumo.estacaoPico) + ')'
+        ];
+
+        itens.forEach(function (html) {
+          const pill = document.createElement('span');
+          pill.className = 'horario-kpi-pill';
+          pill.innerHTML = html;
+          el.resumoHorarios.appendChild(pill);
+        });
+      }
+
+      function classeIntensidadeHora(intensidade) {
+        const norm = String(intensidade || '').toLowerCase();
+        if (norm === 'muito forte') return 'int-muito-forte';
+        if (norm === 'forte') return 'int-forte';
+        if (norm === 'moderada') return 'int-moderada';
+        if (norm === 'fraca') return 'int-fraca';
+        return 'int-sem';
+      }
+
+      function renderizarGrade24h(grade) {
+        el.gradeHoras24.innerHTML = '';
+        el.gradeHoras24.hidden = false;
+
+        grade.forEach(function (slot) {
+          const cell = document.createElement('div');
+          const classeInt = slot.teveChuva ? classeIntensidadeHora(slot.intensidade) : '';
+          cell.className = 'hora-cell ' + classeInt + (slot.temLeitura ? '' : ' sem-dado');
+          cell.title = slot.intervalo + ': máx ' + formatarMm(slot.maxima) + ' (' + slot.intensidade + ')';
+
+          const valTexto = !slot.temLeitura
+            ? '—'
+            : (slot.teveChuva ? Number(slot.maxima).toFixed(1).replace('.', ',') : '0,0');
+
+          cell.innerHTML =
+            '<span class="hora-lbl">' + escaparHtml(slot.rotuloHora) + '</span>' +
+            '<span class="hora-val">' + escaparHtml(valTexto) + '</span>';
+
+          el.gradeHoras24.appendChild(cell);
+        });
+      }
+
+      function renderizarTabelaHorarios(dados) {
+        const grade = Array.isArray(dados.grade24h) ? dados.grade24h : [];
+        const estacoes = Array.isArray(dados.estacoes) ? dados.estacoes : [];
+        const linhasFiltradas = mostrarTodas24Horas
+          ? grade.filter(function (s) { return s.temLeitura; })
+          : grade.filter(function (s) { return s.teveChuva; });
+
+        if (linhasFiltradas.length === 0) {
+          el.wrapTabelaHorarios.hidden = true;
+          el.wrapTabelaHorarios.innerHTML = '';
+          return;
+        }
+
+        el.wrapTabelaHorarios.hidden = false;
+
+        let cabecalhoHtml = '<tr><th>Horário (Brasília)</th>';
+        estacoes.forEach(function (nomeEst) {
+          cabecalhoHtml += '<th>' + escaparHtml(nomeEst) + ' (mm)</th>';
+        });
+        cabecalhoHtml += '<th>Média (mm)</th><th>Intensidade</th></tr>';
+
+        let corpoHtml = '';
+        linhasFiltradas.forEach(function (slot) {
+          corpoHtml += '<tr>';
+          corpoHtml += '<td><strong>' + escaparHtml(slot.intervalo) + '</strong></td>';
+
+          estacoes.forEach(function (nomeEst) {
+            const val = slot.porEstacao ? slot.porEstacao[nomeEst] : null;
+            const txt = val === null || val === undefined
+              ? '—'
+              : Number(val).toFixed(1).replace('.', ',');
+            corpoHtml += '<td>' + escaparHtml(txt) + '</td>';
+          });
+
+          const mediaTxt = Number(slot.media || 0).toFixed(1).replace('.', ',');
+          const classeInt = classeIntensidadeHora(slot.intensidade);
+          corpoHtml += '<td>' + escaparHtml(mediaTxt) + '</td>';
+          corpoHtml += '<td><span class="pill-intensidade ' + classeInt + '">' + escaparHtml(slot.intensidade) + '</span></td>';
+          corpoHtml += '</tr>';
+        });
+
+        el.wrapTabelaHorarios.innerHTML =
+          '<table class="tabela-horarios"><thead>' + cabecalhoHtml + '</thead><tbody>' + corpoHtml + '</tbody></table>';
       }
     })();
   </script>
