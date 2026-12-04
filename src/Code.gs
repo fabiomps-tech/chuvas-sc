@@ -706,38 +706,50 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
     historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
   }
 
-  // Ordena estações da última coleta do maior acumulado para o menor
+  const agora = new Date();
+  const mapaInativas = construirMapaInativas_(estacoes, agora);
+
+  // Ordena estações: ativas primeiro, depois maior acumulado 24h e nome
   estacoes.sort(function (a, b) {
+    if (Boolean(a.inativa) !== Boolean(b.inativa)) {
+      return a.inativa ? 1 : -1;
+    }
     if (b.acumulado24h !== a.acumulado24h) {
       return b.acumulado24h - a.acumulado24h;
     }
     return a.nome.localeCompare(b.nome, 'pt-BR');
   });
 
-  // Cálculo dos KPIs da última coleta
+  // Cálculo dos KPIs considerando apenas estações ativas (com fallback se todas inativas)
+  const estacoesAtivasLista = estacoes.filter(function (e) { return !e.inativa; });
+  const baseCalculo = estacoesAtivasLista.length > 0 ? estacoesAtivasLista : estacoes;
+
   let soma24h = 0;
   let maxima24h = 0;
-  let estacaoMaxima = estacoes.length > 0 ? estacoes[0].nome : '—';
-  let ultimaAtualizacao = '';
-  let fonte = '';
+  let estacaoMaxima = baseCalculo.length > 0 ? baseCalculo[0].nome : '—';
 
-  for (let i = 0; i < estacoes.length; i++) {
-    const est = estacoes[i];
+  for (let i = 0; i < baseCalculo.length; i++) {
+    const est = baseCalculo[i];
     soma24h += est.acumulado24h;
     if (i === 0 || est.acumulado24h > maxima24h) {
       maxima24h = est.acumulado24h;
       estacaoMaxima = est.nome;
     }
-    if (!ultimaAtualizacao && est.timestampColeta) {
-      ultimaAtualizacao = est.timestampColeta;
+  }
+
+  let ultimaAtualizacao = '';
+  let fonte = '';
+  for (let i = 0; i < estacoes.length; i++) {
+    if (!ultimaAtualizacao && estacoes[i].timestampColeta) {
+      ultimaAtualizacao = estacoes[i].timestampColeta;
     }
-    if (!fonte && est.fonte) {
-      fonte = est.fonte;
+    if (!fonte && estacoes[i].fonte) {
+      fonte = estacoes[i].fonte;
     }
   }
 
-  const media24h = estacoes.length > 0
-    ? Number((soma24h / estacoes.length).toFixed(2))
+  const media24h = baseCalculo.length > 0
+    ? Number((soma24h / baseCalculo.length).toFixed(2))
     : 0;
 
   // Agrupamento do histórico por data (yyyy-MM-dd)
@@ -777,7 +789,7 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
     };
   });
 
-  const dadosMensais = montarDadosMensais_(historicoCompleto, filtroPeriodo);
+  const dadosMensais = montarDadosMensais_(historicoCompleto, filtroPeriodo, mapaInativas);
 
   return {
     sucesso: true,
@@ -788,7 +800,9 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
       media24h: media24h,
       maxima24h: Number(maxima24h.toFixed(2)),
       estacaoMaxima: estacaoMaxima,
-      totalEstacoes: estacoes.length
+      totalEstacoes: estacoes.length,
+      estacoesAtivas: estacoesAtivasLista.length,
+      estacoesInativas: estacoes.length - estacoesAtivasLista.length
     },
     estacoes: estacoes,
     serieHistorica: serieHistorica,
@@ -806,10 +820,12 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
 function obterSerieMensal(filtroPeriodo) {
   const estrutura = garantirEstruturaPlanilha_();
   garantirHistoricoNovembro2026_(estrutura.abaHistorico);
+  const estacoesUltima = lerRegistrosAba_(estrutura.abaUltima);
+  const mapaInativas = construirMapaInativas_(estacoesUltima, new Date());
   const historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
   return {
     sucesso: true,
-    dadosMensais: montarDadosMensais_(historicoCompleto, filtroPeriodo)
+    dadosMensais: montarDadosMensais_(historicoCompleto, filtroPeriodo, mapaInativas)
   };
 }
 
@@ -859,8 +875,10 @@ function importarHistoricoCsvCemaden(conteudoCsv) {
     mesclarRegistrosHistorico_(estrutura.abaHistorico, parsed.datasSubstituir, parsed.registros);
     SpreadsheetApp.flush();
 
+    const estacoesUltima = lerRegistrosAba_(estrutura.abaUltima);
+    const mapaInativas = construirMapaInativas_(estacoesUltima, new Date());
     const historicoAtualizado = lerRegistrosAba_(estrutura.abaHistorico);
-    const dadosMensais = montarDadosMensais_(historicoAtualizado, parsed.mesPrincipal);
+    const dadosMensais = montarDadosMensais_(historicoAtualizado, parsed.mesPrincipal, mapaInativas);
 
     return {
       sucesso: true,
@@ -1125,9 +1143,9 @@ function escaparCampoCSV_(valor) {
 /**
  * Consolida os registros de Historico_Diario nos últimos 30 dias corridos ('ULTIMOS_30')
  * ou por mês específico ('yyyy-MM'), gerando eixo diário contínuo, totais por estação
- * e média diária considerando as estações presentes em cada data.
+ * e média diária considerando as estações ativas presentes em cada data.
  */
-function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
+function montarDadosMensais_(historicoCompleto, filtroPeriodo, mapaInativas) {
   const porMes = {};
   const porDiaEstacaoGeral = {};
   let maiorDataRegistrada = '';
@@ -1269,20 +1287,23 @@ function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
       nome: nomeEst,
       totalMes: Number(somaPeriodo.toFixed(2)),
       valores: valores,
-      presentes: presentes
+      presentes: presentes,
+      inativa: Boolean(mapaInativas && mapaInativas[nomeEst] && somaPeriodo === 0)
     };
   });
 
+  const estacoesAtivasMedia = seriesEstacoes.filter(function (s) { return !s.inativa; });
+  const listaBaseMedia = estacoesAtivasMedia.length > 0 ? estacoesAtivasMedia : seriesEstacoes;
+
   let somaMediaPeriodo = 0;
-  const mediaDiaria = datas.map(function (dataIso) {
-    const mapaDia = porDiaEstacaoGeral[dataIso] || {};
+  const mediaDiaria = datas.map(function (_dataIso, idx) {
     let somaDia = 0;
     let qtdDia = 0;
 
-    for (let j = 0; j < estacoesNoPeriodo.length; j++) {
-      const nomeEst = estacoesNoPeriodo[j];
-      if (mapaDia[nomeEst] !== undefined) {
-        somaDia += Number(mapaDia[nomeEst]);
+    for (let j = 0; j < listaBaseMedia.length; j++) {
+      const s = listaBaseMedia[j];
+      if (s.presentes[idx]) {
+        somaDia += Number(s.valores[idx]) || 0;
         qtdDia++;
       }
     }
@@ -1306,6 +1327,74 @@ function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
     mediaDiaria: mediaDiaria,
     totalMediaMes: Number(somaMediaPeriodo.toFixed(2))
   };
+}
+
+/**
+ * Marca `inativa` em cada estação da última coleta e devolve mapa por nome canônico.
+ */
+function construirMapaInativas_(estacoes, agoraDate) {
+  const mapa = {};
+  const lista = Array.isArray(estacoes) ? estacoes : [];
+  for (let i = 0; i < lista.length; i++) {
+    const est = lista[i];
+    const inativa = estacaoEstaInativa_(est.dataHoraMedicao, agoraDate);
+    est.inativa = inativa;
+    const nomeCanonico = normalizarNomeEstacaoCanonico_(est.nome);
+    if (nomeCanonico) {
+      mapa[nomeCanonico] = inativa;
+    }
+  }
+  return mapa;
+}
+
+/**
+ * Retorna true se a última medição registrada no CEMADEN estiver há mais de 48h
+ * (ou vazia), indicando estação sem transmissão recente.
+ */
+function estacaoEstaInativa_(dataHoraMedicao, agoraDate) {
+  const texto = String(dataHoraMedicao || '').trim();
+  if (!texto) {
+    return true;
+  }
+
+  let medicaoUtcMs = null;
+  // Formatos do CEMADEN / Sheets: "04/12/26 10:50", "04/12/2026 10:50:00"
+  const matchBr = texto.match(/^(\d{2})\/(\d{2})\/(\d{2,4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (matchBr) {
+    const dia = Number(matchBr[1]);
+    const mes = Number(matchBr[2]);
+    const anoBruto = Number(matchBr[3]);
+    const ano = matchBr[3].length === 2 ? 2000 + anoBruto : anoBruto;
+    const hora = matchBr[4] !== undefined ? Number(matchBr[4]) : 12;
+    const min = matchBr[5] !== undefined ? Number(matchBr[5]) : 0;
+    const seg = matchBr[6] !== undefined ? Number(matchBr[6]) : 0;
+    medicaoUtcMs = Date.UTC(ano, mes - 1, dia, hora, min, seg);
+  } else {
+    const matchIso = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (matchIso) {
+      medicaoUtcMs = Date.UTC(
+        Number(matchIso[1]),
+        Number(matchIso[2]) - 1,
+        Number(matchIso[3]),
+        matchIso[4] !== undefined ? Number(matchIso[4]) : 12,
+        matchIso[5] !== undefined ? Number(matchIso[5]) : 0,
+        matchIso[6] !== undefined ? Number(matchIso[6]) : 0
+      );
+    }
+  }
+
+  if (medicaoUtcMs === null || !isFinite(medicaoUtcMs)) {
+    return false;
+  }
+
+  const agoraSpTexto = Utilities.formatDate(agoraDate || new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+  const p = agoraSpTexto.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})$/);
+  const agoraUtcMs = p
+    ? Date.UTC(Number(p[1]), Number(p[2]) - 1, Number(p[3]), Number(p[4]), Number(p[5]), Number(p[6]))
+    : Date.now();
+
+  const LIMITE_48H_MS = 48 * 60 * 60 * 1000;
+  return (agoraUtcMs - medicaoUtcMs) > LIMITE_48H_MS;
 }
 
 /**

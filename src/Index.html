@@ -625,7 +625,7 @@
       <article class="kpi-card">
         <span class="kpi-label">Estações Monitoradas</span>
         <strong id="kpiTotalEstacoes" class="kpi-value">—</strong>
-        <span class="kpi-sub">Município de São Carlos (SP)</span>
+        <span id="kpiSubTotalEstacoes" class="kpi-sub">Município de São Carlos (SP)</span>
       </article>
     </section>
 
@@ -719,6 +719,10 @@
           <span class="cor-bolinha" style="background: #ef4444;"></span>
           &gt; 60 mm
         </span>
+        <span class="legenda-item">
+          <span class="cor-bolinha" style="background: #64748b; border-style: dashed;"></span>
+          Sem transmissão
+        </span>
       </div>
     </section>
 
@@ -772,6 +776,7 @@
         kpiMaxima: document.getElementById('kpiMaxima'),
         kpiEstacaoMaxima: document.getElementById('kpiEstacaoMaxima'),
         kpiTotalEstacoes: document.getElementById('kpiTotalEstacoes'),
+        kpiSubTotalEstacoes: document.getElementById('kpiSubTotalEstacoes'),
         subtituloHistorico: document.getElementById('subtituloHistorico'),
         subtituloMensal: document.getElementById('subtituloMensal'),
         resumoMensal: document.getElementById('resumoMensal')
@@ -1022,12 +1027,18 @@
 
         el.textoUltimaAtualizacao.textContent = 'Última atualização: ' + formatarTimestamp(dados.ultimaAtualizacao);
         el.textoFonte.textContent = 'Fonte: ' + (dados.fonte || 'CEMADEN');
-        el.subtituloHistorico.textContent = 'Últimos ' + (dados.diasHistorico || 15) + ' dias coletados';
+        el.subtituloHistorico.textContent = 'Últimos ' + (dados.diasHistorico || 30) + ' dias coletados';
+
+        const ativas = kpis.estacoesAtivas !== undefined ? kpis.estacoesAtivas : estacoes.length;
+        const inativas = kpis.estacoesInativas !== undefined ? kpis.estacoesInativas : 0;
 
         el.kpiMedia.textContent = formatarMm(kpis.media24h);
         el.kpiMaxima.textContent = formatarMm(kpis.maxima24h);
         el.kpiEstacaoMaxima.textContent = 'Estação: ' + (kpis.estacaoMaxima || '—');
-        el.kpiTotalEstacoes.textContent = String(kpis.totalEstacoes || 0);
+        el.kpiTotalEstacoes.textContent = String(ativas);
+        el.kpiSubTotalEstacoes.textContent = inativas > 0
+          ? (ativas + ' ativas • ' + inativas + ' sem transmissão')
+          : 'Município de São Carlos (SP)';
 
         renderizarMapa(estacoes);
         renderizarGraficoEstacoes(estacoes);
@@ -1043,8 +1054,10 @@
           return;
         }
 
-        const msg = mensagemPersonalizada || ('Painel atualizado (' + estacoes.length + ' estações monitoradas em São Carlos).');
-        definirEstadoCarregamento(false, 'is-success', msg);
+        const resumoStatus = inativas > 0
+          ? ('Painel atualizado (' + ativas + ' estações ativas e ' + inativas + ' sem transmissão recente).')
+          : ('Painel atualizado (' + ativas + ' estações monitoradas em São Carlos).');
+        definirEstadoCarregamento(false, 'is-success', mensagemPersonalizada || resumoStatus);
       }
 
       function obterCorChuva(valorMm) {
@@ -1081,21 +1094,28 @@
           }
 
           const chuva = Number(est.acumulado24h) || 0;
-          const cor = obterCorChuva(chuva);
-          const raio = obterRaioMarcador(chuva);
+          const inativa = Boolean(est.inativa);
+          const cor = inativa ? '#64748b' : obterCorChuva(chuva);
+          const raio = inativa ? 8 : obterRaioMarcador(chuva);
           const urlGrafico = est.urlGrafico || (URL_GRAFICO_BASE + encodeURIComponent(est.id || ''));
 
           const marcador = L.circleMarker([lat, lon], {
             radius: raio,
-            color: '#f8fafc',
+            color: inativa ? '#cbd5e1' : '#f8fafc',
             weight: 1.5,
+            dashArray: inativa ? '4 4' : null,
             fillColor: cor,
-            fillOpacity: 0.85
+            fillOpacity: inativa ? 0.55 : 0.85
           });
+
+          const avisoInativa = inativa
+            ? '<p style="color:#fbbf24;font-weight:600;">⚠ Sem transmissão recente</p>'
+            : '';
 
           const popupHtml =
             '<div class="popup-estacao">' +
               '<h3>' + escaparHtml(est.nome) + '</h3>' +
+              avisoInativa +
               '<p><strong>Acumulado 24h:</strong> ' + formatarMm(chuva) + '</p>' +
               '<p><strong>Medição CEMADEN:</strong> ' + escaparHtml(est.dataHoraMedicao || 'Não informada') + '</p>' +
               '<p><strong>Código PCD:</strong> ' + escaparHtml(est.id || '—') + '</p>' +
@@ -1123,12 +1143,19 @@
         }
 
         const ordenadas = estacoes.slice().sort(function (a, b) {
+          if (Boolean(a.inativa) !== Boolean(b.inativa)) {
+            return a.inativa ? 1 : -1;
+          }
           return (Number(b.acumulado24h) || 0) - (Number(a.acumulado24h) || 0);
         });
 
-        const labels = ordenadas.map(function (e) { return e.nome; });
+        const labels = ordenadas.map(function (e) {
+          return e.inativa ? (e.nome + ' (inativa)') : e.nome;
+        });
         const valores = ordenadas.map(function (e) { return Number(e.acumulado24h) || 0; });
-        const cores = valores.map(obterCorChuva);
+        const cores = ordenadas.map(function (e) {
+          return e.inativa ? '#475569' : obterCorChuva(Number(e.acumulado24h) || 0);
+        });
 
         chartEstacoes = new Chart(ctx, {
           type: 'bar',
@@ -1257,7 +1284,7 @@
         const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
         series.forEach(function (serie) {
           if (estadoEstacoes[serie.nome] === undefined) {
-            estadoEstacoes[serie.nome] = true;
+            estadoEstacoes[serie.nome] = !serie.inativa;
           }
         });
 
@@ -1371,10 +1398,11 @@
           btn.setAttribute('aria-pressed', selecionada ? 'true' : 'false');
 
           const cor = obterCorEstacaoMensal(serie.nome, idx);
+          const sufixoInativa = serie.inativa ? ' (inativa)' : '';
           btn.innerHTML =
             '<span class="btn-serie-check" aria-hidden="true">✓</span>' +
-            '<span class="resumo-dot" style="background:' + cor + ';"></span>' +
-            '<span>' + escaparHtml(serie.nome) + ': <strong>' + formatarMm(serie.totalMes) + '</strong></span>';
+            '<span class="resumo-dot" style="background:' + (serie.inativa ? '#64748b' : cor) + ';"></span>' +
+            '<span>' + escaparHtml(serie.nome + sufixoInativa) + ': <strong>' + formatarMm(serie.totalMes) + '</strong></span>';
 
           btn.addEventListener('click', function () {
             estadoEstacoes[serie.nome] = !(estadoEstacoes[serie.nome] !== false);

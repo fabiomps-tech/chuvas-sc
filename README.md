@@ -1,6 +1,6 @@
 # Pluviometria CEMADEN — São Carlos (SP)
 
-**Acesso rápido ao painel:** https://fabiomps-tech.github.io/chuvas-sc/
+**Acesso rápido ao painel (sem nome pessoal):** https://chuvas-saocarlos.netlify.app
 
 Projeto completo em **Google Apps Script** (Web App + Google Sheets como banco de dados) para coletar diariamente os dados pluviométricos do **CEMADEN** exclusivamente para o município de **São Carlos (SP)** (código IBGE `3548906`), exibir um painel interativo com gráficos (acumulado 24h, histórico diário e série mensal por estação + média diária), mapa Leaflet, importador de CSV oficial do CEMADEN e exportação em **CSV** e **GeoJSON**.
 
