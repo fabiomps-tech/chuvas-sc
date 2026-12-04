@@ -29,7 +29,7 @@ const CONFIG = {
   ABA_HISTORICO: 'Historico_Diario',
   ABA_ULTIMA_COLETA: 'Ultima_Coleta',
   HORA_GATILHO_DIARIO: 23,
-  DIAS_PADRAO_DASHBOARD: 15
+  DIAS_PADRAO_DASHBOARD: 30
 };
 
 /**
@@ -671,23 +671,23 @@ function aplicarFormatacaoDados_(aba, totalLinhas) {
  * Dispara coleta imediata no CEMADEN e retorna o payload atualizado do painel.
  *
  * @param {number} diasHistorico Quantidade de dias na série histórica (7, 15, 30).
- * @param {string} mesSelecionado Mês no formato 'yyyy-MM' (opcional).
+ * @param {string} filtroPeriodo 'ULTIMOS_30' (padrão) ou mês no formato 'yyyy-MM'.
  * @return {Object} Dados completos do dashboard.
  */
-function atualizarDadosAgora(diasHistorico, mesSelecionado) {
+function atualizarDadosAgora(diasHistorico, filtroPeriodo) {
   coletarDadosCemaden();
-  return obterDadosDashboard(diasHistorico, mesSelecionado);
+  return obterDadosDashboard(diasHistorico, filtroPeriodo);
 }
 
 /**
  * Retorna os indicadores, estações da última coleta, série histórica diária
- * filtrada pelos últimos N dias e série mensal detalhada por estação.
+ * filtrada pelos últimos N dias e série detalhada por estação (30 dias ou mês).
  *
- * @param {number} diasHistorico Quantidade de dias (padrão 15).
- * @param {string} mesSelecionado Mês no formato 'yyyy-MM' (opcional).
+ * @param {number} diasHistorico Quantidade de dias (padrão 30).
+ * @param {string} filtroPeriodo 'ULTIMOS_30' (padrão) ou mês no formato 'yyyy-MM'.
  * @return {Object} Payload do dashboard.
  */
-function obterDadosDashboard(diasHistorico, mesSelecionado) {
+function obterDadosDashboard(diasHistorico, filtroPeriodo) {
   const diasSolicitados = Number(diasHistorico);
   const dias = [7, 15, 30].indexOf(diasSolicitados) !== -1
     ? diasSolicitados
@@ -777,7 +777,7 @@ function obterDadosDashboard(diasHistorico, mesSelecionado) {
     };
   });
 
-  const dadosMensais = montarDadosMensais_(historicoCompleto, mesSelecionado);
+  const dadosMensais = montarDadosMensais_(historicoCompleto, filtroPeriodo);
 
   return {
     sucesso: true,
@@ -797,18 +797,19 @@ function obterDadosDashboard(diasHistorico, mesSelecionado) {
 }
 
 /**
- * Retorna apenas a série mensal por estação para troca rápida do seletor de mês.
+ * Retorna a série por estação para os últimos 30 dias ('ULTIMOS_30')
+ * ou para um mês específico ('yyyy-MM').
  *
- * @param {string} mesIso Mês no formato 'yyyy-MM'.
- * @return {Object} Dados mensais consolidados.
+ * @param {string} filtroPeriodo 'ULTIMOS_30' ou mês 'yyyy-MM'.
+ * @return {Object} Dados consolidados do período.
  */
-function obterSerieMensal(mesIso) {
+function obterSerieMensal(filtroPeriodo) {
   const estrutura = garantirEstruturaPlanilha_();
   garantirHistoricoNovembro2026_(estrutura.abaHistorico);
   const historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
   return {
     sucesso: true,
-    dadosMensais: montarDadosMensais_(historicoCompleto, mesIso)
+    dadosMensais: montarDadosMensais_(historicoCompleto, filtroPeriodo)
   };
 }
 
@@ -1122,11 +1123,14 @@ function escaparCampoCSV_(valor) {
  * ============================================================================ */
 
 /**
- * Consolida os registros de Historico_Diario por mês ('yyyy-MM') e por estação,
- * gerando eixo diário contínuo, totais mensais e média diária das estações.
+ * Consolida os registros de Historico_Diario nos últimos 30 dias corridos ('ULTIMOS_30')
+ * ou por mês específico ('yyyy-MM'), gerando eixo diário contínuo, totais por estação
+ * e média diária considerando as estações presentes em cada data.
  */
-function montarDadosMensais_(historicoCompleto, mesSelecionado) {
+function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
   const porMes = {};
+  const porDiaEstacaoGeral = {};
+  let maiorDataRegistrada = '';
 
   for (let i = 0; i < historicoCompleto.length; i++) {
     const reg = historicoCompleto[i];
@@ -1139,21 +1143,24 @@ function montarDadosMensais_(historicoCompleto, mesSelecionado) {
       continue;
     }
 
+    if (reg.dataColeta > maiorDataRegistrada) {
+      maiorDataRegistrada = reg.dataColeta;
+    }
+
+    if (!porDiaEstacaoGeral[reg.dataColeta]) {
+      porDiaEstacaoGeral[reg.dataColeta] = {};
+    }
+    porDiaEstacaoGeral[reg.dataColeta][nomeEst] = Number(reg.acumulado24h) || 0;
+
     if (!porMes[mesIso]) {
       porMes[mesIso] = {
         diasComDado: {},
-        estacoes: {},
-        porDiaEstacao: {}
+        estacoes: {}
       };
     }
 
-    const grupoMes = porMes[mesIso];
-    grupoMes.diasComDado[reg.dataColeta] = true;
-    grupoMes.estacoes[nomeEst] = true;
-    if (!grupoMes.porDiaEstacao[reg.dataColeta]) {
-      grupoMes.porDiaEstacao[reg.dataColeta] = {};
-    }
-    grupoMes.porDiaEstacao[reg.dataColeta][nomeEst] = Number(reg.acumulado24h) || 0;
+    porMes[mesIso].diasComDado[reg.dataColeta] = true;
+    porMes[mesIso].estacoes[nomeEst] = true;
   }
 
   const chavesMes = Object.keys(porMes).sort().reverse();
@@ -1167,8 +1174,10 @@ function montarDadosMensais_(historicoCompleto, mesSelecionado) {
 
   if (mesesDisponiveis.length === 0) {
     return {
+      modo: 'ULTIMOS_30',
       mesSelecionado: '',
       rotuloMes: '',
+      rotuloPeriodo: 'Últimos 30 dias',
       mesesDisponiveis: [],
       datas: [],
       labels: [],
@@ -1178,82 +1187,120 @@ function montarDadosMensais_(historicoCompleto, mesSelecionado) {
     };
   }
 
-  const mesPedido = String(mesSelecionado || '').trim();
-  let mesAtivo = '';
-  if (mesPedido && porMes[mesPedido]) {
-    mesAtivo = mesPedido;
-  } else {
-    const mesComSerie = mesesDisponiveis.filter(function (m) { return m.totalDias >= 2; });
-    mesAtivo = mesComSerie.length > 0 ? mesComSerie[0].valor : mesesDisponiveis[0].valor;
-  }
-
-  const infoMes = porMes[mesAtivo];
-  const partesMes = mesAtivo.split('-');
-  const ano = Number(partesMes[0]);
-  const mesNum = Number(partesMes[1]);
-  const mesAtualIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM');
-
-  let ultimoDia = new Date(ano, mesNum, 0).getDate();
-  if (mesAtivo >= mesAtualIso) {
-    const diasPresentes = Object.keys(infoMes.diasComDado).sort();
-    const ultimoDiaDado = diasPresentes.length > 0
-      ? Number(diasPresentes[diasPresentes.length - 1].slice(8, 10))
-      : 1;
-    ultimoDia = Math.max(1, ultimoDiaDado);
-  }
-
-  const estacoesNoMes = Object.keys(infoMes.estacoes).sort(function (a, b) {
-    return a.localeCompare(b, 'pt-BR');
-  });
+  const filtroLimpo = String(filtroPeriodo || '').trim();
+  const modoMesEspecifico = /^\d{4}-\d{2}$/.test(filtroLimpo) && Boolean(porMes[filtroLimpo]);
+  const modo = modoMesEspecifico ? 'MES' : 'ULTIMOS_30';
 
   const datas = [];
   const labels = [];
-  const mesStr = String(mesNum).padStart(2, '0');
+  const estacoesMapa = {};
+  let mesAtivo = '';
+  let rotuloPeriodo = '';
 
-  for (let d = 1; d <= ultimoDia; d++) {
-    const diaStr = String(d).padStart(2, '0');
-    datas.push(mesAtivo + '-' + diaStr);
-    labels.push(diaStr + '/' + mesStr);
+  if (modo === 'MES') {
+    mesAtivo = filtroLimpo;
+    const infoMes = porMes[mesAtivo];
+    const partesMes = mesAtivo.split('-');
+    const ano = Number(partesMes[0]);
+    const mesNum = Number(partesMes[1]);
+    const mesAtualIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM');
+
+    let ultimoDia = new Date(ano, mesNum, 0).getDate();
+    if (mesAtivo >= mesAtualIso) {
+      const diasPresentes = Object.keys(infoMes.diasComDado).sort();
+      const ultimoDiaDado = diasPresentes.length > 0
+        ? Number(diasPresentes[diasPresentes.length - 1].slice(8, 10))
+        : 1;
+      ultimoDia = Math.max(1, ultimoDiaDado);
+    }
+
+    const mesStr = String(mesNum).padStart(2, '0');
+    for (let d = 1; d <= ultimoDia; d++) {
+      const diaStr = String(d).padStart(2, '0');
+      datas.push(mesAtivo + '-' + diaStr);
+      labels.push(diaStr + '/' + mesStr);
+    }
+
+    Object.keys(infoMes.estacoes).forEach(function (nomeEst) {
+      estacoesMapa[nomeEst] = true;
+    });
+    rotuloPeriodo = formatarRotuloMes_(mesAtivo);
+  } else {
+    const hojeIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const dataFimIso = maiorDataRegistrada > hojeIso ? maiorDataRegistrada : hojeIso;
+    const partesFim = dataFimIso.split('-').map(Number);
+
+    for (let i = 29; i >= 0; i--) {
+      const dt = new Date(Date.UTC(partesFim[0], partesFim[1] - 1, partesFim[2] - i));
+      const yyyy = dt.getUTCFullYear();
+      const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(dt.getUTCDate()).padStart(2, '0');
+      const dataIso = yyyy + '-' + mm + '-' + dd;
+
+      datas.push(dataIso);
+      labels.push(dd + '/' + mm);
+
+      const mapaDia = porDiaEstacaoGeral[dataIso] || {};
+      Object.keys(mapaDia).forEach(function (nomeEst) {
+        estacoesMapa[nomeEst] = true;
+      });
+    }
+
+    rotuloPeriodo = 'Últimos 30 dias (' + labels[0] + ' a ' + labels[labels.length - 1] + '/' + datas[datas.length - 1].slice(0, 4) + ')';
   }
 
-  const seriesEstacoes = estacoesNoMes.map(function (nomeEst) {
-    let somaMes = 0;
+  const estacoesNoPeriodo = Object.keys(estacoesMapa).sort(function (a, b) {
+    return a.localeCompare(b, 'pt-BR');
+  });
+
+  const seriesEstacoes = estacoesNoPeriodo.map(function (nomeEst) {
+    let somaPeriodo = 0;
     const valores = datas.map(function (dataIso) {
-      const mapaDia = infoMes.porDiaEstacao[dataIso] || {};
+      const mapaDia = porDiaEstacaoGeral[dataIso] || {};
       const val = mapaDia[nomeEst] !== undefined ? Number(mapaDia[nomeEst]) : 0;
-      somaMes += val;
+      somaPeriodo += val;
       return Number(val.toFixed(2));
     });
 
     return {
       nome: nomeEst,
-      totalMes: Number(somaMes.toFixed(2)),
+      totalMes: Number(somaPeriodo.toFixed(2)),
       valores: valores
     };
   });
 
-  let somaMediaMes = 0;
-  const mediaDiaria = datas.map(function (dataIso, idx) {
+  let somaMediaPeriodo = 0;
+  const mediaDiaria = datas.map(function (dataIso) {
+    const mapaDia = porDiaEstacaoGeral[dataIso] || {};
     let somaDia = 0;
-    for (let j = 0; j < seriesEstacoes.length; j++) {
-      somaDia += seriesEstacoes[j].valores[idx];
+    let qtdDia = 0;
+
+    for (let j = 0; j < estacoesNoPeriodo.length; j++) {
+      const nomeEst = estacoesNoPeriodo[j];
+      if (mapaDia[nomeEst] !== undefined) {
+        somaDia += Number(mapaDia[nomeEst]);
+        qtdDia++;
+      }
     }
-    const mediaDia = seriesEstacoes.length > 0
-      ? Number((somaDia / seriesEstacoes.length).toFixed(2))
+
+    const mediaDia = qtdDia > 0
+      ? Number((somaDia / qtdDia).toFixed(2))
       : 0;
-    somaMediaMes += mediaDia;
+    somaMediaPeriodo += mediaDia;
     return mediaDia;
   });
 
   return {
+    modo: modo,
     mesSelecionado: mesAtivo,
-    rotuloMes: formatarRotuloMes_(mesAtivo),
+    rotuloMes: rotuloPeriodo,
+    rotuloPeriodo: rotuloPeriodo,
     mesesDisponiveis: mesesDisponiveis,
     datas: datas,
     labels: labels,
     seriesEstacoes: seriesEstacoes,
     mediaDiaria: mediaDiaria,
-    totalMediaMes: Number(somaMediaMes.toFixed(2))
+    totalMediaMes: Number(somaMediaPeriodo.toFixed(2))
   };
 }
 

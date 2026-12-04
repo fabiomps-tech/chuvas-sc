@@ -376,6 +376,41 @@
       gap: 10px;
     }
 
+    .mode-toggle {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .btn-toggle {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .btn-toggle:hover:not(:disabled) {
+      color: var(--text-primary);
+    }
+
+    .btn-toggle.is-active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+    }
+
+    .btn-toggle:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
     .resumo-mensal {
       display: flex;
       flex-wrap: wrap;
@@ -497,8 +532,8 @@
           <label for="seletorDias">Histórico:</label>
           <select id="seletorDias" aria-label="Selecionar período histórico">
             <option value="7">7 dias</option>
-            <option value="15" selected>15 dias</option>
-            <option value="30">30 dias</option>
+            <option value="15">15 dias</option>
+            <option value="30" selected>30 dias</option>
           </select>
         </div>
 
@@ -561,7 +596,7 @@
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Histórico Diário: Máxima vs. Média</h2>
-            <p id="subtituloHistorico" class="panel-subtitle">Últimos 15 dias coletados</p>
+            <p id="subtituloHistorico" class="panel-subtitle">Últimos 30 dias coletados</p>
           </div>
         </div>
         <div class="chart-box">
@@ -570,16 +605,21 @@
       </section>
     </section>
 
-    <!-- Gráfico de Linhas Mensal por Estação + Média Diária -->
-    <section class="panel panel-mensal" aria-label="Chuva diária no mês por estação e média">
+    <!-- Gráfico de Linhas por Estação + Média Diária (Últimos 30 dias por padrão ou Por mês) -->
+    <section class="panel panel-mensal" aria-label="Chuva diária por estação e média">
       <div class="panel-header">
         <div>
-          <h2 class="panel-title">Chuva Diária no Mês por Estação e Média (mm)</h2>
-          <p id="subtituloMensal" class="panel-subtitle">Acumulado diário por estação e média das estações</p>
+          <h2 class="panel-title">Chuva Diária por Estação e Média (mm)</h2>
+          <p id="subtituloMensal" class="panel-subtitle">Últimos 30 dias por estação e média das estações</p>
         </div>
 
         <div class="mensal-controls">
-          <div class="control-group">
+          <div class="mode-toggle" role="group" aria-label="Modo de visualização do gráfico">
+            <button id="btnModo30Dias" class="btn-toggle is-active" type="button">Últimos 30 dias</button>
+            <button id="btnModoMes" class="btn-toggle" type="button">Por mês</button>
+          </div>
+
+          <div id="wrapSeletorMes" class="control-group" hidden>
             <label for="seletorMes">Mês:</label>
             <select id="seletorMes" aria-label="Selecionar mês de análise">
               <option value="">Carregando...</option>
@@ -656,12 +696,15 @@
       let chartEstacoes = null;
       let chartHistorico = null;
       let chartMensal = null;
-      let mesSelecionadoAtual = '';
+      let filtroPeriodoAtual = 'ULTIMOS_30';
       let operacaoEmAndamento = false;
 
       const el = {
         seletorDias: document.getElementById('seletorDias'),
         seletorMes: document.getElementById('seletorMes'),
+        wrapSeletorMes: document.getElementById('wrapSeletorMes'),
+        btnModo30Dias: document.getElementById('btnModo30Dias'),
+        btnModoMes: document.getElementById('btnModoMes'),
         btnAtualizar: document.getElementById('btnAtualizar'),
         btnCsv: document.getElementById('btnCsv'),
         btnGeoJson: document.getElementById('btnGeoJson'),
@@ -693,8 +736,26 @@
           carregarDashboard();
         });
 
+        el.btnModo30Dias.addEventListener('click', function () {
+          if (operacaoEmAndamento) return;
+          el.wrapSeletorMes.hidden = true;
+          carregarSerieMensal('ULTIMOS_30');
+        });
+
+        el.btnModoMes.addEventListener('click', function () {
+          if (operacaoEmAndamento) return;
+          el.wrapSeletorMes.hidden = false;
+          const mesEscolhido = el.seletorMes.value ||
+            (el.seletorMes.options.length > 0 ? el.seletorMes.options[0].value : '');
+          if (mesEscolhido) {
+            carregarSerieMensal(mesEscolhido);
+          }
+        });
+
         el.seletorMes.addEventListener('change', function () {
-          carregarSerieMensal(this.value);
+          if (this.value) {
+            carregarSerieMensal(this.value);
+          }
         });
 
         el.btnAtualizar.addEventListener('click', function () {
@@ -742,6 +803,8 @@
         el.btnCsv.disabled = carregando;
         el.btnGeoJson.disabled = carregando;
         el.btnImportarCsv.disabled = carregando;
+        el.btnModo30Dias.disabled = carregando;
+        el.btnModoMes.disabled = carregando;
         el.seletorDias.disabled = carregando;
         el.seletorMes.disabled = carregando;
 
@@ -768,7 +831,7 @@
         if (!verificarAmbienteAppsScript()) {
           return;
         }
-        const dias = Number(el.seletorDias.value) || 15;
+        const dias = Number(el.seletorDias.value) || 30;
         definirEstadoCarregamento(true, 'is-loading', 'Carregando dados da planilha...');
 
         google.script.run
@@ -778,33 +841,33 @@
           .withFailureHandler(function (erro) {
             definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
           })
-          .obterDadosDashboard(dias, mesSelecionadoAtual);
+          .obterDadosDashboard(dias, filtroPeriodoAtual);
       }
 
-      function carregarSerieMensal(mesIso) {
+      function carregarSerieMensal(filtroPeriodo) {
         if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
           return;
         }
-        mesSelecionadoAtual = mesIso || '';
-        definirEstadoCarregamento(true, 'is-loading', 'Atualizando gráfico mensal...');
+        filtroPeriodoAtual = filtroPeriodo || 'ULTIMOS_30';
+        definirEstadoCarregamento(true, 'is-loading', 'Atualizando gráfico por estação...');
 
         google.script.run
           .withSuccessHandler(function (resposta) {
             if (!resposta || !resposta.sucesso) {
-              definirEstadoCarregamento(false, 'is-error', 'Não foi possível carregar o mês selecionado.');
+              definirEstadoCarregamento(false, 'is-error', 'Não foi possível carregar o período selecionado.');
               return;
             }
             renderizarSecaoMensal(resposta.dadosMensais);
             definirEstadoCarregamento(
               false,
               'is-success',
-              'Gráfico mensal atualizado: ' + (resposta.dadosMensais.rotuloMes || mesIso)
+              'Gráfico atualizado: ' + (resposta.dadosMensais.rotuloPeriodo || resposta.dadosMensais.rotuloMes || filtroPeriodoAtual)
             );
           })
           .withFailureHandler(function (erro) {
             definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
           })
-          .obterSerieMensal(mesSelecionadoAtual);
+          .obterSerieMensal(filtroPeriodoAtual);
       }
 
       function lerEImportarCsv(arquivo) {
@@ -823,7 +886,6 @@
                 return;
               }
               if (res.dadosMensais) {
-                mesSelecionadoAtual = res.dadosMensais.mesSelecionado || mesSelecionadoAtual;
                 renderizarSecaoMensal(res.dadosMensais);
               }
               definirEstadoCarregamento(
@@ -847,7 +909,7 @@
         if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
           return;
         }
-        const dias = Number(el.seletorDias.value) || 15;
+        const dias = Number(el.seletorDias.value) || 30;
         definirEstadoCarregamento(true, 'is-loading', 'Coletando dados em tempo real do CEMADEN...');
 
         google.script.run
@@ -857,7 +919,7 @@
           .withFailureHandler(function (erro) {
             definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
           })
-          .atualizarDadosAgora(dias, mesSelecionadoAtual);
+          .atualizarDadosAgora(dias, filtroPeriodoAtual);
       }
 
       function baixarArquivoServidor(nomeFuncao, mensagemCarregamento) {
@@ -1135,12 +1197,22 @@
         if (!dadosMensais || !Array.isArray(dadosMensais.mesesDisponiveis)) {
           return;
         }
-        mesSelecionadoAtual = dadosMensais.mesSelecionado || '';
-        el.subtituloMensal.textContent = dadosMensais.rotuloMes
-          ? (dadosMensais.rotuloMes + ' — Soma diária por estação e média das estações')
-          : 'Sem dados mensais disponíveis';
 
-        popularSeletorMeses(dadosMensais.mesesDisponiveis, mesSelecionadoAtual);
+        const ehModoMes = dadosMensais.modo === 'MES';
+        filtroPeriodoAtual = ehModoMes && dadosMensais.mesSelecionado
+          ? dadosMensais.mesSelecionado
+          : 'ULTIMOS_30';
+
+        el.btnModo30Dias.classList.toggle('is-active', !ehModoMes);
+        el.btnModoMes.classList.toggle('is-active', ehModoMes);
+        el.wrapSeletorMes.hidden = !ehModoMes;
+
+        const tituloPeriodo = dadosMensais.rotuloPeriodo || dadosMensais.rotuloMes;
+        el.subtituloMensal.textContent = tituloPeriodo
+          ? (tituloPeriodo + ' — Soma diária por estação e média das estações')
+          : 'Sem dados disponíveis no período';
+
+        popularSeletorMeses(dadosMensais.mesesDisponiveis, dadosMensais.mesSelecionado || '');
         atualizarResumoMensal(dadosMensais);
         renderizarGraficoMensal(dadosMensais);
       }
