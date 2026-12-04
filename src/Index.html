@@ -418,7 +418,7 @@
       gap: 10px;
     }
 
-    .resumo-badge {
+    .btn-serie-toggle {
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -426,9 +426,60 @@
       border-radius: 999px;
       font-size: 0.82rem;
       font-weight: 600;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px dashed rgba(148, 163, 184, 0.35);
+      color: var(--text-muted);
+      cursor: pointer;
+      opacity: 0.68;
+      transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.12s ease;
+    }
+
+    .btn-serie-toggle:hover {
+      opacity: 0.95;
+      transform: translateY(-1px);
+    }
+
+    .btn-serie-toggle.is-selected {
+      background: rgba(15, 23, 42, 0.88);
+      border-style: solid;
+      border-color: rgba(56, 189, 248, 0.42);
       color: var(--text-primary);
+      opacity: 1;
+    }
+
+    .btn-serie-check {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      line-height: 1;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      color: transparent;
+      background: rgba(2, 6, 23, 0.45);
+    }
+
+    .btn-serie-toggle.is-selected .btn-serie-check {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+    }
+
+    .btn-serie-acao {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .btn-serie-acao:hover {
+      background: rgba(56, 189, 248, 0.22);
     }
 
     .resumo-dot {
@@ -697,6 +748,9 @@
       let chartHistorico = null;
       let chartMensal = null;
       let filtroPeriodoAtual = 'ULTIMOS_30';
+      let dadosMensaisAtuais = null;
+      const estadoEstacoes = {};
+      let mostrarMediaMensal = true;
       let operacaoEmAndamento = false;
 
       const el = {
@@ -1198,6 +1252,15 @@
           return;
         }
 
+        dadosMensaisAtuais = dadosMensais;
+
+        const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
+        series.forEach(function (serie) {
+          if (estadoEstacoes[serie.nome] === undefined) {
+            estadoEstacoes[serie.nome] = true;
+          }
+        });
+
         const ehModoMes = dadosMensais.modo === 'MES';
         filtroPeriodoAtual = ehModoMes && dadosMensais.mesSelecionado
           ? dadosMensais.mesSelecionado
@@ -1209,12 +1272,57 @@
 
         const tituloPeriodo = dadosMensais.rotuloPeriodo || dadosMensais.rotuloMes;
         el.subtituloMensal.textContent = tituloPeriodo
-          ? (tituloPeriodo + ' — Soma diária por estação e média das estações')
+          ? (tituloPeriodo + ' — Clique nas estações abaixo para selecionar ou ocultar')
           : 'Sem dados disponíveis no período';
 
         popularSeletorMeses(dadosMensais.mesesDisponiveis, dadosMensais.mesSelecionado || '');
-        atualizarResumoMensal(dadosMensais);
-        renderizarGraficoMensal(dadosMensais);
+        redesenharSecaoMensalComFiltro();
+      }
+
+      function redesenharSecaoMensalComFiltro() {
+        if (!dadosMensaisAtuais) {
+          return;
+        }
+        const mediaCalculada = calcularMediaSelecionadas(dadosMensaisAtuais);
+        atualizarResumoMensal(dadosMensaisAtuais, mediaCalculada);
+        renderizarGraficoMensal(dadosMensaisAtuais, mediaCalculada);
+      }
+
+      function calcularMediaSelecionadas(dadosMensais) {
+        const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
+        const datas = Array.isArray(dadosMensais.datas) ? dadosMensais.datas : [];
+        const ativas = series.filter(function (s) {
+          return estadoEstacoes[s.nome] !== false;
+        });
+
+        if (ativas.length === 0 || datas.length === 0) {
+          return { valores: datas.map(function () { return 0; }), total: 0, totalAtivas: 0 };
+        }
+
+        let somaTotal = 0;
+        const valores = datas.map(function (_dataIso, idx) {
+          let somaDia = 0;
+          let qtdDia = 0;
+
+          for (let i = 0; i < ativas.length; i++) {
+            const s = ativas[i];
+            const presente = Array.isArray(s.presentes) ? s.presentes[idx] !== false : true;
+            if (presente) {
+              somaDia += Number(s.valores[idx]) || 0;
+              qtdDia++;
+            }
+          }
+
+          const mediaDia = qtdDia > 0 ? Number((somaDia / qtdDia).toFixed(2)) : 0;
+          somaTotal += mediaDia;
+          return mediaDia;
+        });
+
+        return {
+          valores: valores,
+          total: Number(somaTotal.toFixed(2)),
+          totalAtivas: ativas.length
+        };
       }
 
       function popularSeletorMeses(mesesDisponiveis, mesAtivo) {
@@ -1246,31 +1354,71 @@
         return paleta[idx % paleta.length];
       }
 
-      function atualizarResumoMensal(dadosMensais) {
+      function atualizarResumoMensal(dadosMensais, mediaCalculada) {
         el.resumoMensal.innerHTML = '';
         const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
+        let algumaDesmarcada = !mostrarMediaMensal;
 
         series.forEach(function (serie, idx) {
-          const badge = document.createElement('span');
-          badge.className = 'resumo-badge';
+          const selecionada = estadoEstacoes[serie.nome] !== false;
+          if (!selecionada) {
+            algumaDesmarcada = true;
+          }
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-serie-toggle' + (selecionada ? ' is-selected' : '');
+          btn.setAttribute('aria-pressed', selecionada ? 'true' : 'false');
+
           const cor = obterCorEstacaoMensal(serie.nome, idx);
-          badge.innerHTML =
+          btn.innerHTML =
+            '<span class="btn-serie-check" aria-hidden="true">✓</span>' +
             '<span class="resumo-dot" style="background:' + cor + ';"></span>' +
             '<span>' + escaparHtml(serie.nome) + ': <strong>' + formatarMm(serie.totalMes) + '</strong></span>';
-          el.resumoMensal.appendChild(badge);
+
+          btn.addEventListener('click', function () {
+            estadoEstacoes[serie.nome] = !(estadoEstacoes[serie.nome] !== false);
+            redesenharSecaoMensalComFiltro();
+          });
+
+          el.resumoMensal.appendChild(btn);
         });
 
         if (series.length > 0) {
-          const badgeMedia = document.createElement('span');
-          badgeMedia.className = 'resumo-badge';
-          badgeMedia.innerHTML =
+          const btnMedia = document.createElement('button');
+          btnMedia.type = 'button';
+          btnMedia.className = 'btn-serie-toggle' + (mostrarMediaMensal ? ' is-selected' : '');
+          btnMedia.setAttribute('aria-pressed', mostrarMediaMensal ? 'true' : 'false');
+          btnMedia.innerHTML =
+            '<span class="btn-serie-check" aria-hidden="true">✓</span>' +
             '<span class="resumo-dot" style="background:#fbbf24;"></span>' +
-            '<span>Média das estações: <strong>' + formatarMm(dadosMensais.totalMediaMes) + '</strong></span>';
-          el.resumoMensal.appendChild(badgeMedia);
+            '<span>Média das estações: <strong>' + formatarMm(mediaCalculada.total) + '</strong></span>';
+
+          btnMedia.addEventListener('click', function () {
+            mostrarMediaMensal = !mostrarMediaMensal;
+            redesenharSecaoMensalComFiltro();
+          });
+
+          el.resumoMensal.appendChild(btnMedia);
+        }
+
+        if (algumaDesmarcada && series.length > 0) {
+          const btnTodas = document.createElement('button');
+          btnTodas.type = 'button';
+          btnTodas.className = 'btn-serie-acao';
+          btnTodas.textContent = 'Selecionar todas';
+          btnTodas.addEventListener('click', function () {
+            series.forEach(function (s) {
+              estadoEstacoes[s.nome] = true;
+            });
+            mostrarMediaMensal = true;
+            redesenharSecaoMensalComFiltro();
+          });
+          el.resumoMensal.appendChild(btnTodas);
         }
       }
 
-      function renderizarGraficoMensal(dadosMensais) {
+      function renderizarGraficoMensal(dadosMensais, mediaCalculada) {
         const ctx = document.getElementById('graficoMensalEstacoes').getContext('2d');
         if (chartMensal) {
           chartMensal.destroy();
@@ -1278,11 +1426,14 @@
 
         const labels = Array.isArray(dadosMensais.labels) ? dadosMensais.labels : [];
         const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
-        const mediaDiaria = Array.isArray(dadosMensais.mediaDiaria) ? dadosMensais.mediaDiaria : [];
 
-        const datasets = series.map(function (serie, idx) {
+        const datasets = [];
+        series.forEach(function (serie, idx) {
+          if (estadoEstacoes[serie.nome] === false) {
+            return;
+          }
           const cor = obterCorEstacaoMensal(serie.nome, idx);
-          return {
+          datasets.push({
             label: serie.nome + ' (mm)',
             data: serie.valores,
             borderColor: cor,
@@ -1292,13 +1443,13 @@
             borderWidth: 2.2,
             pointRadius: 3,
             pointHoverRadius: 5
-          };
+          });
         });
 
-        if (mediaDiaria.length > 0) {
+        if (mostrarMediaMensal && mediaCalculada && mediaCalculada.totalAtivas > 0) {
           datasets.push({
             label: 'Média das estações (mm)',
-            data: mediaDiaria,
+            data: mediaCalculada.valores,
             borderColor: '#fbbf24',
             backgroundColor: 'rgba(251, 191, 36, 0.14)',
             borderDash: [6, 4],

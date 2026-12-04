@@ -1255,9 +1255,12 @@ function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
 
   const seriesEstacoes = estacoesNoPeriodo.map(function (nomeEst) {
     let somaPeriodo = 0;
+    const presentes = [];
     const valores = datas.map(function (dataIso) {
       const mapaDia = porDiaEstacaoGeral[dataIso] || {};
-      const val = mapaDia[nomeEst] !== undefined ? Number(mapaDia[nomeEst]) : 0;
+      const temRegistro = mapaDia[nomeEst] !== undefined;
+      presentes.push(temRegistro);
+      const val = temRegistro ? Number(mapaDia[nomeEst]) : 0;
       somaPeriodo += val;
       return Number(val.toFixed(2));
     });
@@ -1265,7 +1268,8 @@ function montarDadosMensais_(historicoCompleto, filtroPeriodo) {
     return {
       nome: nomeEst,
       totalMes: Number(somaPeriodo.toFixed(2)),
-      valores: valores
+      valores: valores,
+      presentes: presentes
     };
   });
 
