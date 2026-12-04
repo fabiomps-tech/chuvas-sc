@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pluviometria CEMADEN — São Carlos (SP)</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    :root {
+      --bg-app: #0b1120;
+      --bg-surface: #111827;
+      --bg-card: #162033;
+      --bg-card-hover: #1b2840;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-blue: #38bdf8;
+      --accent-indigo: #6366f1;
+      --status-green: #22c55e;
+      --status-yellow: #eab308;
+      --status-orange: #f97316;
+      --status-red: #ef4444;
+      --shadow-card: 0 10px 30px rgba(2, 6, 23, 0.45);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg-app) 45%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+
+    /* Cabeçalho */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 22px;
+      background: rgba(17, 24, 39, 0.88);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(8px);
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+
+    .meta-info {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 6px 10px;
+    }
+
+    .control-group label {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    select {
+      background: transparent;
+      color: var(--text-primary);
+      border: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select option {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.18s ease, opacity 0.18s ease;
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+    }
+
+    /* Status / Alertas */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      border-radius: var(--radius-md);
+      margin-bottom: 18px;
+      font-size: 0.88rem;
+      border: 1px solid var(--border-subtle);
+      background: rgba(22, 32, 51, 0.85);
+      color: var(--text-secondary);
+    }
+
+    .status-banner.is-loading {
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      background: rgba(14, 116, 144, 0.2);
+    }
+
+    .status-banner.is-success {
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #bbf7d0;
+      background: rgba(22, 101, 52, 0.22);
+    }
+
+    .status-banner.is-error {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      background: rgba(127, 29, 29, 0.28);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: var(--accent-blue);
+      border-radius: 50%;
+      animation: girar 0.8s linear infinite;
+      display: none;
+    }
+
+    .status-banner.is-loading .spinner {
+      display: inline-block;
+    }
+
+    @keyframes girar {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Cards KPI */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.95rem;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Grade superior de gráficos */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+      align-items: stretch;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    .panel-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    #mapa {
+      width: 100%;
+      height: 430px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: #0f172a;
+      z-index: 1;
+    }
+
+    .legenda-mapa {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .legenda-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .cor-bolinha {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
+    .chart-box {
+      position: relative;
+      height: 240px;
+      width: 100%;
+    }
+
+    .panel-mensal {
+      margin-bottom: 18px;
+    }
+
+    .mensal-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .resumo-mensal {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .resumo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .resumo-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .chart-box-mensal {
+      position: relative;
+      height: 320px;
+      width: 100%;
+    }
+
+    /* Popup Leaflet adaptado ao tema escuro */
+    .leaflet-popup-content-wrapper,
+    .leaflet-popup-tip {
+      background: #0f172a;
+      color: #f1f5f9;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .popup-estacao {
+      font-size: 0.85rem;
+      min-width: 195px;
+    }
+
+    .popup-estacao h3 {
+      font-size: 0.96rem;
+      margin-bottom: 6px;
+      color: #f8fafc;
+    }
+
+    .popup-estacao p {
+      margin: 3px 0;
+      color: #cbd5e1;
+    }
+
+    .popup-link {
+      display: inline-block;
+      margin-top: 8px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .popup-link:hover {
+      text-decoration: underline;
+    }
+
+    .footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 960px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+      #mapa {
+        height: 360px;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .header {
+        padding: 16px;
+      }
+      .controls {
+        width: 100%;
+      }
+      .btn {
+        flex: 1 1 auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Cabeçalho e Controles -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-title-row">
+          <h1>Pluviometria CEMADEN — São Carlos (SP)</h1>
+          <span class="badge">IBGE 3548906</span>
+        </div>
+        <div class="meta-info">
+          <span id="textoUltimaAtualizacao">Última atualização: —</span>
+          <span id="textoFonte">Fonte: CEMADEN</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control-group">
+          <label for="seletorDias">Histórico:</label>
+          <select id="seletorDias" aria-label="Selecionar período histórico">
+            <option value="7">7 dias</option>
+            <option value="15" selected>15 dias</option>
+            <option value="30">30 dias</option>
+          </select>
+        </div>
+
+        <button id="btnAtualizar" class="btn btn-primary" type="button">
+          Atualizar Agora
+        </button>
+        <button id="btnCsv" class="btn" type="button">
+          Baixar CSV
+        </button>
+        <button id="btnGeoJson" class="btn" type="button">
+          Baixar GeoJSON
+        </button>
+      </div>
+    </header>
+
+    <!-- Indicador de status -->
+    <div id="statusBanner" class="status-banner is-loading" role="status" aria-live="polite">
+      <div class="status-left">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="statusTexto">Carregando dados pluviométricos de São Carlos...</span>
+      </div>
+    </div>
+
+    <!-- Cards de KPI -->
+    <section class="kpi-grid" aria-label="Indicadores principais">
+      <article class="kpi-card">
+        <span class="kpi-label">Média 24h da Cidade</span>
+        <strong id="kpiMedia" class="kpi-value">—</strong>
+        <span class="kpi-sub">Média simples das estações ativas</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Maior Acumulado 24h</span>
+        <strong id="kpiMaxima" class="kpi-value">—</strong>
+        <span id="kpiEstacaoMaxima" class="kpi-sub">Estação: —</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Estações Monitoradas</span>
+        <strong id="kpiTotalEstacoes" class="kpi-value">—</strong>
+        <span class="kpi-sub">Município de São Carlos (SP)</span>
+      </article>
+    </section>
+
+    <!-- Gráficos em destaque logo após os KPIs -->
+    <section class="charts-grid" aria-label="Gráficos pluviométricos">
+      <section class="panel" aria-label="Acumulado 24h por estação">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Acumulado 24h por Estação (mm)</h2>
+            <p class="panel-subtitle">Ordenado do maior para o menor volume</p>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="graficoEstacoes"></canvas>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Histórico diário">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Histórico Diário: Máxima vs. Média</h2>
+            <p id="subtituloHistorico" class="panel-subtitle">Últimos 15 dias coletados</p>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="graficoHistorico"></canvas>
+        </div>
+      </section>
+    </section>
+
+    <!-- Gráfico de Linhas Mensal por Estação + Média Diária -->
+    <section class="panel panel-mensal" aria-label="Chuva diária no mês por estação e média">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Chuva Diária no Mês por Estação e Média (mm)</h2>
+          <p id="subtituloMensal" class="panel-subtitle">Acumulado diário por estação e média das estações</p>
+        </div>
+
+        <div class="mensal-controls">
+          <div class="control-group">
+            <label for="seletorMes">Mês:</label>
+            <select id="seletorMes" aria-label="Selecionar mês de análise">
+              <option value="">Carregando...</option>
+            </select>
+          </div>
+
+          <input type="file" id="inputCsvCemaden" accept=".csv,.txt" hidden />
+          <button id="btnImportarCsv" class="btn" type="button">
+            Importar CSV CEMADEN
+          </button>
+        </div>
+      </div>
+
+      <div id="resumoMensal" class="resumo-mensal" aria-label="Totais acumulados no mês"></div>
+
+      <div class="chart-box-mensal">
+        <canvas id="graficoMensalEstacoes"></canvas>
+      </div>
+    </section>
+
+    <!-- Mapa Interativo abaixo dos gráficos -->
+    <section class="panel" aria-label="Mapa de estações CEMADEN">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Mapa das Estações Pluviométricas</h2>
+          <p class="panel-subtitle">Clique nos marcadores para ver detalhes e gráfico oficial</p>
+        </div>
+      </div>
+
+      <div id="mapa"></div>
+
+      <div class="legenda-mapa" aria-label="Legenda do acumulado em 24 horas">
+        <span class="legenda-item">
+          <span class="cor-bolinha" style="background: #22c55e;"></span>
+          0 – 10 mm
+        </span>
+        <span class="legenda-item">
+          <span class="cor-bolinha" style="background: #eab308;"></span>
+          10 – 30 mm
+        </span>
+        <span class="legenda-item">
+          <span class="cor-bolinha" style="background: #f97316;"></span>
+          30 – 60 mm
+        </span>
+        <span class="legenda-item">
+          <span class="cor-bolinha" style="background: #ef4444;"></span>
+          &gt; 60 mm
+        </span>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Dados coletados do CEMADEN via Google Apps Script • Banco em Google Sheets • São Carlos/SP
+    </footer>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <script>
+    (function () {
+      const CENTRO_SAO_CARLOS = [-22.0174, -47.8908];
+      const URL_GRAFICO_BASE = 'https://resources.cemaden.gov.br/graficos/interativo/grafico_CEMADEN.php?idpcd=';
+
+      let mapa = null;
+      let camadaMarcadores = null;
+      let chartEstacoes = null;
+      let chartHistorico = null;
+      let chartMensal = null;
+      let mesSelecionadoAtual = '';
+      let operacaoEmAndamento = false;
+
+      const el = {
+        seletorDias: document.getElementById('seletorDias'),
+        seletorMes: document.getElementById('seletorMes'),
+        btnAtualizar: document.getElementById('btnAtualizar'),
+        btnCsv: document.getElementById('btnCsv'),
+        btnGeoJson: document.getElementById('btnGeoJson'),
+        btnImportarCsv: document.getElementById('btnImportarCsv'),
+        inputCsvCemaden: document.getElementById('inputCsvCemaden'),
+        statusBanner: document.getElementById('statusBanner'),
+        statusTexto: document.getElementById('statusTexto'),
+        textoUltimaAtualizacao: document.getElementById('textoUltimaAtualizacao'),
+        textoFonte: document.getElementById('textoFonte'),
+        kpiMedia: document.getElementById('kpiMedia'),
+        kpiMaxima: document.getElementById('kpiMaxima'),
+        kpiEstacaoMaxima: document.getElementById('kpiEstacaoMaxima'),
+        kpiTotalEstacoes: document.getElementById('kpiTotalEstacoes'),
+        subtituloHistorico: document.getElementById('subtituloHistorico'),
+        subtituloMensal: document.getElementById('subtituloMensal'),
+        resumoMensal: document.getElementById('resumoMensal')
+      };
+
+      document.addEventListener('DOMContentLoaded', iniciarAplicacao);
+
+      function iniciarAplicacao() {
+        inicializarMapa();
+        registrarEventos();
+        carregarDashboard();
+      }
+
+      function registrarEventos() {
+        el.seletorDias.addEventListener('change', function () {
+          carregarDashboard();
+        });
+
+        el.seletorMes.addEventListener('change', function () {
+          carregarSerieMensal(this.value);
+        });
+
+        el.btnAtualizar.addEventListener('click', function () {
+          atualizarColetaAgora();
+        });
+
+        el.btnCsv.addEventListener('click', function () {
+          baixarArquivoServidor('exportarHistoricoCSV', 'Gerando arquivo CSV...');
+        });
+
+        el.btnGeoJson.addEventListener('click', function () {
+          baixarArquivoServidor('exportarEstacoesGeoJSON', 'Gerando camada GeoJSON...');
+        });
+
+        el.btnImportarCsv.addEventListener('click', function () {
+          if (!operacaoEmAndamento) {
+            el.inputCsvCemaden.click();
+          }
+        });
+
+        el.inputCsvCemaden.addEventListener('change', function () {
+          const arquivo = this.files && this.files[0];
+          if (!arquivo) {
+            return;
+          }
+          lerEImportarCsv(arquivo);
+          this.value = '';
+        });
+      }
+
+      function inicializarMapa() {
+        mapa = L.map('mapa', { zoomControl: true }).setView(CENTRO_SAO_CARLOS, 12);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapa);
+
+        camadaMarcadores = L.layerGroup().addTo(mapa);
+      }
+
+      function definirEstadoCarregamento(carregando, tipo, mensagem) {
+        operacaoEmAndamento = carregando;
+        el.btnAtualizar.disabled = carregando;
+        el.btnCsv.disabled = carregando;
+        el.btnGeoJson.disabled = carregando;
+        el.btnImportarCsv.disabled = carregando;
+        el.seletorDias.disabled = carregando;
+        el.seletorMes.disabled = carregando;
+
+        el.statusBanner.classList.remove('is-loading', 'is-success', 'is-error');
+        if (tipo) {
+          el.statusBanner.classList.add(tipo);
+        }
+        el.statusTexto.textContent = mensagem;
+      }
+
+      function verificarAmbienteAppsScript() {
+        if (typeof google === 'undefined' || !google.script || !google.script.run) {
+          definirEstadoCarregamento(
+            false,
+            'is-error',
+            'Este painel deve ser executado como Web App publicado no Google Apps Script.'
+          );
+          return false;
+        }
+        return true;
+      }
+
+      function carregarDashboard() {
+        if (!verificarAmbienteAppsScript()) {
+          return;
+        }
+        const dias = Number(el.seletorDias.value) || 15;
+        definirEstadoCarregamento(true, 'is-loading', 'Carregando dados da planilha...');
+
+        google.script.run
+          .withSuccessHandler(function (dados) {
+            renderizarDashboard(dados);
+          })
+          .withFailureHandler(function (erro) {
+            definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
+          })
+          .obterDadosDashboard(dias, mesSelecionadoAtual);
+      }
+
+      function carregarSerieMensal(mesIso) {
+        if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
+          return;
+        }
+        mesSelecionadoAtual = mesIso || '';
+        definirEstadoCarregamento(true, 'is-loading', 'Atualizando gráfico mensal...');
+
+        google.script.run
+          .withSuccessHandler(function (resposta) {
+            if (!resposta || !resposta.sucesso) {
+              definirEstadoCarregamento(false, 'is-error', 'Não foi possível carregar o mês selecionado.');
+              return;
+            }
+            renderizarSecaoMensal(resposta.dadosMensais);
+            definirEstadoCarregamento(
+              false,
+              'is-success',
+              'Gráfico mensal atualizado: ' + (resposta.dadosMensais.rotuloMes || mesIso)
+            );
+          })
+          .withFailureHandler(function (erro) {
+            definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
+          })
+          .obterSerieMensal(mesSelecionadoAtual);
+      }
+
+      function lerEImportarCsv(arquivo) {
+        if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
+          return;
+        }
+        definirEstadoCarregamento(true, 'is-loading', 'Lendo e importando CSV do CEMADEN...');
+
+        const leitor = new FileReader();
+        leitor.onload = function (evt) {
+          const conteudo = evt && evt.target ? evt.target.result : '';
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (!res || !res.sucesso) {
+                definirEstadoCarregamento(false, 'is-error', 'Falha ao importar o CSV.');
+                return;
+              }
+              if (res.dadosMensais) {
+                mesSelecionadoAtual = res.dadosMensais.mesSelecionado || mesSelecionadoAtual;
+                renderizarSecaoMensal(res.dadosMensais);
+              }
+              definirEstadoCarregamento(
+                false,
+                'is-success',
+                'CSV importado com sucesso: ' + res.totalDiasImportados + ' dia(s) e ' + res.totalRegistros + ' registro(s) atualizados.'
+              );
+            })
+            .withFailureHandler(function (erro) {
+              definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
+            })
+            .importarHistoricoCsvCemaden(conteudo);
+        };
+        leitor.onerror = function () {
+          definirEstadoCarregamento(false, 'is-error', 'Não foi possível ler o arquivo CSV selecionado.');
+        };
+        leitor.readAsText(arquivo, 'UTF-8');
+      }
+
+      function atualizarColetaAgora() {
+        if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
+          return;
+        }
+        const dias = Number(el.seletorDias.value) || 15;
+        definirEstadoCarregamento(true, 'is-loading', 'Coletando dados em tempo real do CEMADEN...');
+
+        google.script.run
+          .withSuccessHandler(function (dados) {
+            renderizarDashboard(dados, 'Coleta concluída e painel atualizado com sucesso.');
+          })
+          .withFailureHandler(function (erro) {
+            definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
+          })
+          .atualizarDadosAgora(dias, mesSelecionadoAtual);
+      }
+
+      function baixarArquivoServidor(nomeFuncao, mensagemCarregamento) {
+        if (!verificarAmbienteAppsScript() || operacaoEmAndamento) {
+          return;
+        }
+        definirEstadoCarregamento(true, 'is-loading', mensagemCarregamento);
+
+        google.script.run
+          .withSuccessHandler(function (arquivo) {
+            if (!arquivo || !arquivo.conteudo) {
+              definirEstadoCarregamento(false, 'is-error', 'Arquivo vazio retornado pelo servidor.');
+              return;
+            }
+            dispararDownloadNavegador(arquivo.nomeArquivo, arquivo.mimeType, arquivo.conteudo);
+            definirEstadoCarregamento(false, 'is-success', 'Download iniciado: ' + arquivo.nomeArquivo);
+          })
+          .withFailureHandler(function (erro) {
+            definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
+          })[nomeFuncao]();
+      }
+
+      function dispararDownloadNavegador(nomeArquivo, mimeType, conteudo) {
+        const blob = new Blob([conteudo], { type: mimeType || 'text/plain;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = nomeArquivo;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1500);
+      }
+
+      function renderizarDashboard(dados, mensagemPersonalizada) {
+        if (!dados || !dados.sucesso) {
+          definirEstadoCarregamento(false, 'is-error', 'Não foi possível carregar os dados do painel.');
+          return;
+        }
+
+        const kpis = dados.kpis || {};
+        const estacoes = Array.isArray(dados.estacoes) ? dados.estacoes : [];
+        const serieHistorica = Array.isArray(dados.serieHistorica) ? dados.serieHistorica : [];
+
+        el.textoUltimaAtualizacao.textContent = 'Última atualização: ' + formatarTimestamp(dados.ultimaAtualizacao);
+        el.textoFonte.textContent = 'Fonte: ' + (dados.fonte || 'CEMADEN');
+        el.subtituloHistorico.textContent = 'Últimos ' + (dados.diasHistorico || 15) + ' dias coletados';
+
+        el.kpiMedia.textContent = formatarMm(kpis.media24h);
+        el.kpiMaxima.textContent = formatarMm(kpis.maxima24h);
+        el.kpiEstacaoMaxima.textContent = 'Estação: ' + (kpis.estacaoMaxima || '—');
+        el.kpiTotalEstacoes.textContent = String(kpis.totalEstacoes || 0);
+
+        renderizarMapa(estacoes);
+        renderizarGraficoEstacoes(estacoes);
+        renderizarGraficoHistorico(serieHistorica);
+        renderizarSecaoMensal(dados.dadosMensais);
+
+        if (estacoes.length === 0) {
+          definirEstadoCarregamento(
+            false,
+            'is-success',
+            'Planilha pronta, mas ainda sem coletas gravadas. Clique em "Atualizar Agora" para buscar do CEMADEN.'
+          );
+          return;
+        }
+
+        const msg = mensagemPersonalizada || ('Painel atualizado (' + estacoes.length + ' estações monitoradas em São Carlos).');
+        definirEstadoCarregamento(false, 'is-success', msg);
+      }
+
+      function obterCorChuva(valorMm) {
+        if (valorMm > 60) return '#ef4444';
+        if (valorMm > 30) return '#f97316';
+        if (valorMm > 10) return '#eab308';
+        return '#22c55e';
+      }
+
+      function obterRaioMarcador(valorMm) {
+        const base = 9;
+        const adicional = Math.min(14, Math.sqrt(Math.max(0, valorMm)) * 1.6);
+        return Math.round(base + adicional);
+      }
+
+      function renderizarMapa(estacoes) {
+        if (!mapa || !camadaMarcadores) {
+          return;
+        }
+        camadaMarcadores.clearLayers();
+
+        if (!estacoes.length) {
+          mapa.setView(CENTRO_SAO_CARLOS, 12);
+          return;
+        }
+
+        const limites = [];
+
+        estacoes.forEach(function (est) {
+          const lat = Number(est.latitude);
+          const lon = Number(est.longitude);
+          if (!isFinite(lat) || !isFinite(lon)) {
+            return;
+          }
+
+          const chuva = Number(est.acumulado24h) || 0;
+          const cor = obterCorChuva(chuva);
+          const raio = obterRaioMarcador(chuva);
+          const urlGrafico = est.urlGrafico || (URL_GRAFICO_BASE + encodeURIComponent(est.id || ''));
+
+          const marcador = L.circleMarker([lat, lon], {
+            radius: raio,
+            color: '#f8fafc',
+            weight: 1.5,
+            fillColor: cor,
+            fillOpacity: 0.85
+          });
+
+          const popupHtml =
+            '<div class="popup-estacao">' +
+              '<h3>' + escaparHtml(est.nome) + '</h3>' +
+              '<p><strong>Acumulado 24h:</strong> ' + formatarMm(chuva) + '</p>' +
+              '<p><strong>Medição CEMADEN:</strong> ' + escaparHtml(est.dataHoraMedicao || 'Não informada') + '</p>' +
+              '<p><strong>Código PCD:</strong> ' + escaparHtml(est.id || '—') + '</p>' +
+              (est.id
+                ? '<a class="popup-link" href="' + escaparHtml(urlGrafico) + '" target="_blank" rel="noopener noreferrer">Abrir gráfico oficial do CEMADEN ↗</a>'
+                : '') +
+            '</div>';
+
+          marcador.bindPopup(popupHtml);
+          marcador.addTo(camadaMarcadores);
+          limites.push([lat, lon]);
+        });
+
+        if (limites.length > 1) {
+          mapa.fitBounds(limites, { padding: [36, 36], maxZoom: 13 });
+        } else if (limites.length === 1) {
+          mapa.setView(limites[0], 12);
+        }
+      }
+
+      function renderizarGraficoEstacoes(estacoes) {
+        const ctx = document.getElementById('graficoEstacoes').getContext('2d');
+        if (chartEstacoes) {
+          chartEstacoes.destroy();
+        }
+
+        const ordenadas = estacoes.slice().sort(function (a, b) {
+          return (Number(b.acumulado24h) || 0) - (Number(a.acumulado24h) || 0);
+        });
+
+        const labels = ordenadas.map(function (e) { return e.nome; });
+        const valores = ordenadas.map(function (e) { return Number(e.acumulado24h) || 0; });
+        const cores = valores.map(obterCorChuva);
+
+        chartEstacoes = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Acumulado 24h (mm)',
+              data: valores,
+              backgroundColor: cores,
+              borderRadius: 6,
+              borderSkipped: false
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    return ' ' + Number(context.parsed.x).toFixed(1) + ' mm';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                beginAtZero: true,
+                grid: { color: 'rgba(148, 163, 184, 0.14)' },
+                ticks: {
+                  color: '#94a3b8',
+                  callback: function (value) { return value + ' mm'; }
+                }
+              },
+              y: {
+                grid: { display: false },
+                ticks: { color: '#e2e8f0' }
+              }
+            }
+          }
+        });
+      }
+
+      function renderizarGraficoHistorico(serie) {
+        const ctx = document.getElementById('graficoHistorico').getContext('2d');
+        if (chartHistorico) {
+          chartHistorico.destroy();
+        }
+
+        const labels = serie.map(function (item) {
+          return formatarDataCurta(item.data);
+        });
+        const maximas = serie.map(function (item) { return Number(item.maxima) || 0; });
+        const medias = serie.map(function (item) { return Number(item.media) || 0; });
+
+        chartHistorico = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: 'Máxima do dia (mm)',
+                data: maximas,
+                borderColor: '#f97316',
+                backgroundColor: 'rgba(249, 115, 22, 0.16)',
+                tension: 0.3,
+                fill: true,
+                pointRadius: 4,
+                pointHoverRadius: 6
+              },
+              {
+                label: 'Média da cidade (mm)',
+                data: medias,
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                tension: 0.3,
+                fill: false,
+                pointRadius: 4,
+                pointHoverRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                labels: { color: '#cbd5e1', boxWidth: 12 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    return ' ' + context.dataset.label + ': ' + Number(context.parsed.y).toFixed(1) + ' mm';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                ticks: { color: '#94a3b8' }
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(148, 163, 184, 0.14)' },
+                ticks: {
+                  color: '#94a3b8',
+                  callback: function (value) { return value + ' mm'; }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      function renderizarSecaoMensal(dadosMensais) {
+        if (!dadosMensais || !Array.isArray(dadosMensais.mesesDisponiveis)) {
+          return;
+        }
+        mesSelecionadoAtual = dadosMensais.mesSelecionado || '';
+        el.subtituloMensal.textContent = dadosMensais.rotuloMes
+          ? (dadosMensais.rotuloMes + ' — Soma diária por estação e média das estações')
+          : 'Sem dados mensais disponíveis';
+
+        popularSeletorMeses(dadosMensais.mesesDisponiveis, mesSelecionadoAtual);
+        atualizarResumoMensal(dadosMensais);
+        renderizarGraficoMensal(dadosMensais);
+      }
+
+      function popularSeletorMeses(mesesDisponiveis, mesAtivo) {
+        el.seletorMes.innerHTML = '';
+        if (!mesesDisponiveis.length) {
+          const optVazio = document.createElement('option');
+          optVazio.value = '';
+          optVazio.textContent = 'Sem meses';
+          el.seletorMes.appendChild(optVazio);
+          return;
+        }
+
+        mesesDisponiveis.forEach(function (item) {
+          const opt = document.createElement('option');
+          opt.value = item.valor;
+          opt.textContent = item.rotulo + ' (' + item.totalDias + 'd)';
+          if (item.valor === mesAtivo) {
+            opt.selected = true;
+          }
+          el.seletorMes.appendChild(opt);
+        });
+      }
+
+      function obterCorEstacaoMensal(nome, idx) {
+        const normalizado = String(nome || '').toLowerCase();
+        if (normalizado.indexOf('cidade jardim') !== -1) return '#38bdf8';
+        if (normalizado.indexOf('jardim') !== -1 && normalizado.indexOf('paulo') !== -1) return '#a78bfa';
+        const paleta = ['#34d399', '#f472b6', '#fb7185', '#2dd4bf'];
+        return paleta[idx % paleta.length];
+      }
+
+      function atualizarResumoMensal(dadosMensais) {
+        el.resumoMensal.innerHTML = '';
+        const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
+
+        series.forEach(function (serie, idx) {
+          const badge = document.createElement('span');
+          badge.className = 'resumo-badge';
+          const cor = obterCorEstacaoMensal(serie.nome, idx);
+          badge.innerHTML =
+            '<span class="resumo-dot" style="background:' + cor + ';"></span>' +
+            '<span>' + escaparHtml(serie.nome) + ': <strong>' + formatarMm(serie.totalMes) + '</strong></span>';
+          el.resumoMensal.appendChild(badge);
+        });
+
+        if (series.length > 0) {
+          const badgeMedia = document.createElement('span');
+          badgeMedia.className = 'resumo-badge';
+          badgeMedia.innerHTML =
+            '<span class="resumo-dot" style="background:#fbbf24;"></span>' +
+            '<span>Média das estações: <strong>' + formatarMm(dadosMensais.totalMediaMes) + '</strong></span>';
+          el.resumoMensal.appendChild(badgeMedia);
+        }
+      }
+
+      function renderizarGraficoMensal(dadosMensais) {
+        const ctx = document.getElementById('graficoMensalEstacoes').getContext('2d');
+        if (chartMensal) {
+          chartMensal.destroy();
+        }
+
+        const labels = Array.isArray(dadosMensais.labels) ? dadosMensais.labels : [];
+        const series = Array.isArray(dadosMensais.seriesEstacoes) ? dadosMensais.seriesEstacoes : [];
+        const mediaDiaria = Array.isArray(dadosMensais.mediaDiaria) ? dadosMensais.mediaDiaria : [];
+
+        const datasets = series.map(function (serie, idx) {
+          const cor = obterCorEstacaoMensal(serie.nome, idx);
+          return {
+            label: serie.nome + ' (mm)',
+            data: serie.valores,
+            borderColor: cor,
+            backgroundColor: cor,
+            tension: 0.25,
+            fill: false,
+            borderWidth: 2.2,
+            pointRadius: 3,
+            pointHoverRadius: 5
+          };
+        });
+
+        if (mediaDiaria.length > 0) {
+          datasets.push({
+            label: 'Média das estações (mm)',
+            data: mediaDiaria,
+            borderColor: '#fbbf24',
+            backgroundColor: 'rgba(251, 191, 36, 0.14)',
+            borderDash: [6, 4],
+            tension: 0.25,
+            fill: false,
+            borderWidth: 2.8,
+            pointRadius: 3.5,
+            pointHoverRadius: 6
+          });
+        }
+
+        chartMensal = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: datasets
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                labels: { color: '#cbd5e1', boxWidth: 14 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    const val = Number(context.parsed.y);
+                    return ' ' + context.dataset.label + ': ' + (isFinite(val) ? val.toFixed(1).replace('.', ',') : '0,0') + ' mm';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                ticks: { color: '#94a3b8' }
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(148, 163, 184, 0.14)' },
+                ticks: {
+                  color: '#94a3b8',
+                  callback: function (value) { return value + ' mm'; }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      function formatarMm(valor) {
+        const num = Number(valor);
+        if (!isFinite(num)) {
+          return '0,0 mm';
+        }
+        return num.toFixed(1).replace('.', ',') + ' mm';
+      }
+
+      function formatarDataCurta(dataIso) {
+        if (!dataIso || typeof dataIso !== 'string') {
+          return '';
+        }
+        const partes = dataIso.split('-');
+        if (partes.length === 3) {
+          return partes[2] + '/' + partes[1];
+        }
+        return dataIso;
+      }
+
+      function formatarTimestamp(valor) {
+        if (!valor) {
+          return 'Ainda não coletado';
+        }
+        const texto = String(valor);
+        const matchIso = texto.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+        if (matchIso) {
+          return matchIso[3] + '/' + matchIso[2] + '/' + matchIso[1] + ' às ' + matchIso[4];
+        }
+        return texto;
+      }
+
+      function extrairMensagemErro(erro) {
+        if (!erro) {
+          return 'Erro inesperado ao comunicar com o servidor.';
+        }
+        if (typeof erro === 'string') {
+          return erro;
+        }
+        return erro.message || 'Erro inesperado ao processar sua solicitação.';
+      }
+
+      function escaparHtml(texto) {
+        return String(texto || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1532 @@
+/**
+ * ============================================================================
+ * Pluviometria CEMADEN — São Carlos (SP)
+ * Backend Google Apps Script (Web App + Google Sheets)
+ * ============================================================================
+ * Coleta diária de dados pluviométricos do CEMADEN exclusivamente para o
+ * município de São Carlos (Código IBGE: 3548906), persistência em planilha
+ * Google Sheets e API interna para o painel interativo (Index.html).
+ */
+
+/**
+ * Token opcional da Plataforma de Entrega de Dados (PED) oficial do CEMADEN.
+ * - Deixe vazio ('') para usar o endpoint público interativo (padrão).
+ * - Preencha com seu token para alternar automaticamente para a API oficial PED.
+ */
+const PED_TOKEN = '';
+
+/**
+ * Configurações gerais da aplicação.
+ */
+const CONFIG = {
+  COD_IBGE_SAO_CARLOS: '3548906',
+  MUNICIPIO_ALVO: 'São Carlos',
+  UF_ALVO: 'SP',
+  TIMEZONE: 'America/Sao_Paulo',
+  URL_PUBLICA_CEMADEN: 'https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=SP',
+  URL_PED_CEMADEN: 'https://sws.cemaden.gov.br/PED/rest/pcds-acum/acumulados-recentes?codibge=3548906',
+  URL_GRAFICO_BASE: 'https://resources.cemaden.gov.br/graficos/interativo/grafico_CEMADEN.php?idpcd=',
+  ABA_HISTORICO: 'Historico_Diario',
+  ABA_ULTIMA_COLETA: 'Ultima_Coleta',
+  HORA_GATILHO_DIARIO: 23,
+  DIAS_PADRAO_DASHBOARD: 15
+};
+
+/**
+ * Cabeçalhos padrão das abas no Google Sheets.
+ */
+const CABECALHOS = [
+  'Data_Coleta',
+  'Timestamp_Coleta',
+  'ID_Estacao',
+  'Nome_Estacao',
+  'Municipio',
+  'UF',
+  'Cod_IBGE',
+  'Latitude',
+  'Longitude',
+  'Acumulado_24h_mm',
+  'Data_Hora_Medicao',
+  'Fonte_Dados'
+];
+
+/**
+ * Coordenada central de São Carlos (SP) para fallback final.
+ */
+const CENTRO_SAO_CARLOS = { lat: -22.0174, lon: -47.8908 };
+
+/**
+ * Mapa de fallback de coordenadas para as estações de São Carlos quando
+ * o endpoint público (getJson2.php) não retornar latitude/longitude.
+ */
+const COORDENADAS_FALLBACK_SAO_CARLOS = {
+  porId: {
+    '7273': { lat: -22.031, lon: -47.87 },   // Jardim São Paulo (354890601A)
+    '7274': { lat: -21.997, lon: -47.892 },  // Cidade Jardim (354890602A)
+    '7275': { lat: -21.8955, lon: -47.8913 } // Água Vermelha
+  },
+  porNome: {
+    'JARDIM SAO PAULO': { lat: -22.031, lon: -47.87 },
+    'CIDADE JARDIM': { lat: -21.997, lon: -47.892 },
+    'AGUA VERMELHA': { lat: -21.8955, lon: -47.8913 }
+  }
+};
+
+/**
+ * Histórico diário oficial de Novembro/2026 (mm, soma 00:00–23:59 por estação)
+ * consolidado do CSV CEMADEN de São Carlos/SP para exibição inicial do painel.
+ */
+const DADOS_NOVEMBRO_2026_ANEXO = [
+  { data: '2026-11-01', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-02', cidadeJardim: 21.6, jardimSaoPaulo: 24.4 },
+  { data: '2026-11-03', cidadeJardim: 0.2,  jardimSaoPaulo: 0 },
+  { data: '2026-11-04', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-05', cidadeJardim: 0,    jardimSaoPaulo: 0.6 },
+  { data: '2026-11-06', cidadeJardim: 0,    jardimSaoPaulo: 0.2 },
+  { data: '2026-11-07', cidadeJardim: 17.2, jardimSaoPaulo: 6.6 },
+  { data: '2026-11-08', cidadeJardim: 1.2,  jardimSaoPaulo: 4.4 },
+  { data: '2026-11-09', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-10', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-11', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-12', cidadeJardim: 0,    jardimSaoPaulo: 0.2 },
+  { data: '2026-11-13', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-14', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-15', cidadeJardim: 75.0, jardimSaoPaulo: 17.6 },
+  { data: '2026-11-16', cidadeJardim: 0.2,  jardimSaoPaulo: 0.2 },
+  { data: '2026-11-17', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-18', cidadeJardim: 44.6, jardimSaoPaulo: 44.0 },
+  { data: '2026-11-19', cidadeJardim: 4.4,  jardimSaoPaulo: 3.2 },
+  { data: '2026-11-20', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-21', cidadeJardim: 19.0, jardimSaoPaulo: 29.6 },
+  { data: '2026-11-22', cidadeJardim: 0,    jardimSaoPaulo: 0.2 },
+  { data: '2026-11-23', cidadeJardim: 5.4,  jardimSaoPaulo: 9.2 },
+  { data: '2026-11-24', cidadeJardim: 1.6,  jardimSaoPaulo: 22.0 },
+  { data: '2026-11-25', cidadeJardim: 66.8, jardimSaoPaulo: 125.4 },
+  { data: '2026-11-26', cidadeJardim: 0,    jardimSaoPaulo: 0 },
+  { data: '2026-11-27', cidadeJardim: 1.8,  jardimSaoPaulo: 1.6 },
+  { data: '2026-11-28', cidadeJardim: 2.8,  jardimSaoPaulo: 2.4 },
+  { data: '2026-11-29', cidadeJardim: 13.6, jardimSaoPaulo: 5.2 },
+  { data: '2026-11-30', cidadeJardim: 41.6, jardimSaoPaulo: 37.2 }
+];
+
+/* ============================================================================
+ * ENTRADAS PRINCIPAIS DO APPS SCRIPT (WEB APP E PLANILHA)
+ * ============================================================================ */
+
+/**
+ * Renderiza o painel Web App ao acessar a URL publicada.
+ */
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Pluviometria CEMADEN — São Carlos (SP)')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Cria menu personalizado ao abrir a planilha Google Sheets vinculada.
+ */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('CEMADEN São Carlos')
+      .addItem('Configurar Projeto e Gatilho (23h)', 'configurarProjeto')
+      .addItem('Coletar Dados Agora', 'coletarDadosCemaden')
+      .addToUi();
+  } catch (erro) {
+    Logger.log('Aviso ao criar menu da planilha: ' + erro.message);
+  }
+}
+
+/**
+ * Inicializa as abas na planilha, executa a primeira coleta e configura o
+ * gatilho automático diário às 23h (removendo gatilhos duplicados antes).
+ *
+ * @return {Object} Resumo da configuração realizada.
+ */
+function configurarProjeto() {
+  garantirEstruturaPlanilha_();
+
+  // Remove gatilhos anteriores da função de coleta para evitar duplicidade
+  const gatilhosExistentes = ScriptApp.getProjectTriggers();
+  let gatilhosRemovidos = 0;
+
+  for (let i = 0; i < gatilhosExistentes.length; i++) {
+    if (gatilhosExistentes[i].getHandlerFunction() === 'coletarDadosCemaden') {
+      ScriptApp.deleteTrigger(gatilhosExistentes[i]);
+      gatilhosRemovidos++;
+    }
+  }
+
+  // Cria novo gatilho diário às 23h no fuso de São Paulo
+  ScriptApp.newTrigger('coletarDadosCemaden')
+    .timeBased()
+    .everyDays(1)
+    .atHour(CONFIG.HORA_GATILHO_DIARIO)
+    .inTimezone(CONFIG.TIMEZONE)
+    .create();
+
+  const resultadoColeta = coletarDadosCemaden();
+
+  return {
+    sucesso: true,
+    mensagem: 'Projeto configurado com sucesso. Gatilho diário ativado para as 23h.',
+    gatilhosRemovidos: gatilhosRemovidos,
+    primeiraColeta: resultadoColeta
+  };
+}
+
+/* ============================================================================
+ * COLETA NO CEMADEN E PERSISTÊNCIA NO GOOGLE SHEETS
+ * ============================================================================ */
+
+/**
+ * Coleta os dados mais recentes do CEMADEN para São Carlos (SP), atualiza a aba
+ * Ultima_Coleta e grava/substitui os registros do dia em Historico_Diario.
+ *
+ * @return {Object} Resumo da coleta executada.
+ */
+function coletarDadosCemaden() {
+  const lock = LockService.getScriptLock();
+  const bloqueioObtido = lock.tryLock(25000);
+
+  if (!bloqueioObtido) {
+    throw new Error('Já existe uma coleta em andamento. Aguarde alguns segundos e tente novamente.');
+  }
+
+  try {
+    const estrutura = garantirEstruturaPlanilha_();
+    const agora = new Date();
+    const dataIso = Utilities.formatDate(agora, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const timestampIso = Utilities.formatDate(agora, CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+
+    const respostaCemaden = buscarDadosCemaden_();
+    const registrosBrutos = extrairListaRegistros_(respostaCemaden.payload);
+
+    // Filtro geográfico estrito para São Carlos (IBGE 3548906)
+    const filtrados = registrosBrutos.filter(ehEstacaoSaoCarlos_);
+
+    if (filtrados.length === 0) {
+      throw new Error(
+        'Nenhuma estação de São Carlos (IBGE 3548906) foi encontrada na resposta da fonte ' +
+        respostaCemaden.fonte + '.'
+      );
+    }
+
+    const registrosNormalizados = filtrados.map(function (item) {
+      return normalizarRegistroEstacao_(item, dataIso, timestampIso, respostaCemaden.fonte);
+    });
+
+    // Ordena por acumulado 24h (maior -> menor) e desempata por nome
+    registrosNormalizados.sort(function (a, b) {
+      if (b.acumulado24h !== a.acumulado24h) {
+        return b.acumulado24h - a.acumulado24h;
+      }
+      return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+
+    atualizarUltimaColeta_(estrutura.abaUltima, registrosNormalizados);
+    atualizarHistoricoDiario_(estrutura.abaHistorico, dataIso, registrosNormalizados);
+    SpreadsheetApp.flush();
+
+    return {
+      sucesso: true,
+      dataColeta: dataIso,
+      timestampColeta: timestampIso,
+      fonte: respostaCemaden.fonte,
+      totalEstacoes: registrosNormalizados.length
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Consulta o endpoint oficial PED (quando PED_TOKEN estiver preenchido)
+ * ou o endpoint público do CEMADEN.
+ *
+ * @return {{ fonte: string, payload: * }}
+ */
+function buscarDadosCemaden_() {
+  const token = typeof PED_TOKEN === 'string' ? PED_TOKEN.trim() : '';
+  const usarPed = token.length > 0;
+  const url = usarPed ? CONFIG.URL_PED_CEMADEN : CONFIG.URL_PUBLICA_CEMADEN;
+  const nomeFonte = usarPed ? 'CEMADEN_PED_API' : 'CEMADEN_PUBLICO_SP';
+
+  const opcoes = {
+    method: 'get',
+    muteHttpExceptions: true,
+    followRedirects: true,
+    headers: {
+      Accept: 'application/json'
+    }
+  };
+
+  if (usarPed) {
+    opcoes.headers.token = token;
+  }
+
+  let resposta;
+  try {
+    resposta = UrlFetchApp.fetch(url, opcoes);
+  } catch (erroRede) {
+    throw new Error('Falha de comunicação com o servidor do CEMADEN: ' + erroRede.message);
+  }
+
+  const codigoHttp = resposta.getResponseCode();
+  const corpoTexto = resposta.getContentText('UTF-8') || '';
+
+  if (codigoHttp < 200 || codigoHttp >= 300) {
+    if (usarPed && (codigoHttp === 401 || codigoHttp === 403)) {
+      throw new Error('Token da API PED do CEMADEN inválido ou expirado (HTTP ' + codigoHttp + ').');
+    }
+    throw new Error('O CEMADEN retornou erro HTTP ' + codigoHttp + ' na fonte ' + nomeFonte + '.');
+  }
+
+  if (!corpoTexto.trim()) {
+    throw new Error('O CEMADEN retornou uma resposta vazia na fonte ' + nomeFonte + '.');
+  }
+
+  try {
+    return {
+      fonte: nomeFonte,
+      payload: JSON.parse(corpoTexto)
+    };
+  } catch (erroJson) {
+    throw new Error('Não foi possível interpretar o JSON retornado pelo CEMADEN (' + erroJson.message + ').');
+  }
+}
+
+/**
+ * Extrai o array de estações independentemente de o payload vir como array
+ * direto ou encapsulado em propriedades comuns de APIs REST.
+ */
+function extrairListaRegistros_(payload) {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+  if (payload && typeof payload === 'object') {
+    const chavesPossiveis = ['dados', 'data', 'items', 'estacoes', 'pcds', 'content', 'results'];
+    for (let i = 0; i < chavesPossiveis.length; i++) {
+      const lista = payload[chavesPossiveis[i]];
+      if (Array.isArray(lista)) {
+        return lista;
+      }
+    }
+  }
+  throw new Error('Formato inesperado na resposta JSON do CEMADEN.');
+}
+
+/**
+ * Filtro geográfico estrito para São Carlos (SP):
+ * 1) Prioriza código IBGE exato 3548906 (se o campo existir, precisa bater).
+ * 2) Só aplica fallback por nome ("São Carlos" / "Sao Carlos") quando o código
+ *    IBGE não estiver presente no objeto, exigindo UF === "SP" se informada.
+ */
+function ehEstacaoSaoCarlos_(item) {
+  if (!item || typeof item !== 'object') {
+    return false;
+  }
+
+  const rawIbge = item.codibge !== undefined ? item.codibge
+    : (item.codIbge !== undefined ? item.codIbge
+    : (item.id_ibge !== undefined ? item.id_ibge : item.ibge));
+
+  if (rawIbge !== undefined && rawIbge !== null && String(rawIbge).trim() !== '') {
+    return String(rawIbge).trim() === CONFIG.COD_IBGE_SAO_CARLOS;
+  }
+
+  const cidade = normalizarTextoComparacao_(item.cidade || item.municipio || item.nomeMunicipio || '');
+  const uf = normalizarTextoComparacao_(item.uf || item.estado || '');
+
+  if (uf && uf !== CONFIG.UF_ALVO) {
+    return false;
+  }
+
+  return cidade === 'SAO CARLOS';
+}
+
+/**
+ * Converte um item bruto do CEMADEN para o formato padronizado do projeto.
+ */
+function normalizarRegistroEstacao_(item, dataIso, timestampIso, fonteBase) {
+  const idBruto = item.idestacao !== undefined ? item.idestacao
+    : (item.idEstacao !== undefined ? item.idEstacao
+    : (item.idpcd !== undefined ? item.idpcd : item.id));
+  const idEstacao = idBruto !== undefined && idBruto !== null ? String(idBruto).trim() : '';
+
+  const nomeBruto = item.nomeestacao || item.nomeEstacao || item.nome || ('Estação ' + (idEstacao || 'Desconhecida'));
+  const nome = String(nomeBruto).trim();
+  const nomeNormalizado = normalizarTextoComparacao_(nome);
+
+  const municipioBruto = item.cidade || item.municipio || item.nomeMunicipio || CONFIG.MUNICIPIO_ALVO;
+  const municipio = String(municipioBruto).trim() || CONFIG.MUNICIPIO_ALVO;
+  const uf = String(item.uf || CONFIG.UF_ALVO).trim().toUpperCase();
+  const codIbge = String(item.codibge || item.codIbge || CONFIG.COD_IBGE_SAO_CARLOS).trim();
+
+  const chuva = converterNumeroChuva_(
+    item.acc24hr !== undefined ? item.acc24hr
+      : (item.acumulado24h !== undefined ? item.acumulado24h : item.chuva24h)
+  );
+
+  const coords = resolverCoordenadas_(item, idEstacao, nomeNormalizado);
+  const dataHoraMedicao = String(
+    item.datahoraUltimovalor || item.dataHoraUltimovalor || item.dataHora || item.datahora || ''
+  ).trim();
+
+  let fonteFinal = fonteBase;
+  if (coords.origem === 'FALLBACK_ESTACAO' || coords.origem === 'FALLBACK_CENTRO') {
+    fonteFinal += '+COORD_FALLBACK';
+  }
+  if (chuva.semRegistro) {
+    fonteFinal += '+SEM_ACC24H';
+  }
+
+  return {
+    dataColeta: dataIso,
+    timestampColeta: timestampIso,
+    id: idEstacao,
+    nome: nome,
+    municipio: municipio,
+    uf: uf,
+    codIbge: codIbge,
+    latitude: coords.lat,
+    longitude: coords.lon,
+    acumulado24h: chuva.valor,
+    dataHoraMedicao: dataHoraMedicao,
+    fonte: fonteFinal
+  };
+}
+
+/**
+ * Resolve latitude e longitude da estação usando o JSON quando disponível,
+ * ou fallback mapeado para São Carlos caso o endpoint público omita coordenadas.
+ */
+function resolverCoordenadas_(item, idEstacao, nomeNormalizado) {
+  const latApi = converterCoordenada_(item.latitude !== undefined ? item.latitude : item.lat);
+  const lonApi = converterCoordenada_(item.longitude !== undefined ? item.longitude : (item.lon !== undefined ? item.lon : item.lng));
+
+  if (latApi !== null && lonApi !== null && latApi !== 0 && lonApi !== 0) {
+    return { lat: latApi, lon: lonApi, origem: 'API' };
+  }
+
+  if (idEstacao && COORDENADAS_FALLBACK_SAO_CARLOS.porId[idEstacao]) {
+    const porId = COORDENADAS_FALLBACK_SAO_CARLOS.porId[idEstacao];
+    return { lat: porId.lat, lon: porId.lon, origem: 'FALLBACK_ESTACAO' };
+  }
+
+  if (nomeNormalizado && COORDENADAS_FALLBACK_SAO_CARLOS.porNome[nomeNormalizado]) {
+    const porNome = COORDENADAS_FALLBACK_SAO_CARLOS.porNome[nomeNormalizado];
+    return { lat: porNome.lat, lon: porNome.lon, origem: 'FALLBACK_ESTACAO' };
+  }
+
+  return { lat: CENTRO_SAO_CARLOS.lat, lon: CENTRO_SAO_CARLOS.lon, origem: 'FALLBACK_CENTRO' };
+}
+
+/**
+ * Converte um registro padronizado para a linha correspondente no Google Sheets.
+ */
+function registroParaLinha_(reg) {
+  return [
+    reg.dataColeta,
+    reg.timestampColeta,
+    reg.id,
+    reg.nome,
+    reg.municipio,
+    reg.uf,
+    reg.codIbge,
+    reg.latitude,
+    reg.longitude,
+    reg.acumulado24h,
+    reg.dataHoraMedicao,
+    reg.fonte
+  ];
+}
+
+/**
+ * Atualiza a aba Ultima_Coleta substituindo os registros anteriores.
+ */
+function atualizarUltimaColeta_(abaUltima, registros) {
+  const ultimaLinha = abaUltima.getLastRow();
+  if (ultimaLinha > 1) {
+    abaUltima.getRange(2, 1, ultimaLinha - 1, CABECALHOS.length).clearContent();
+  }
+
+  if (registros.length === 0) {
+    return;
+  }
+
+  const linhas = registros.map(registroParaLinha_);
+  abaUltima.getRange(2, 1, linhas.length, CABECALHOS.length).setValues(linhas);
+  aplicarFormatacaoDados_(abaUltima, linhas.length);
+}
+
+/**
+ * Atualiza a aba Historico_Diario substituindo apenas os registros da data informada.
+ */
+function atualizarHistoricoDiario_(abaHistorico, dataIso, novosRegistros) {
+  const datasSubstituir = {};
+  datasSubstituir[dataIso] = true;
+  mesclarRegistrosHistorico_(abaHistorico, datasSubstituir, novosRegistros);
+}
+
+/**
+ * Mescla novos registros em Historico_Diario substituindo somente as datas
+ * presentes em datasSubstituir (yyyy-MM-dd), evitando duplicidade e mantendo ordem.
+ */
+function mesclarRegistrosHistorico_(abaHistorico, datasSubstituir, novosRegistros) {
+  const ultimaLinha = abaHistorico.getLastRow();
+  let linhasMantidas = [];
+
+  if (ultimaLinha > 1) {
+    const valoresAtuais = abaHistorico.getRange(2, 1, ultimaLinha - 1, CABECALHOS.length).getValues();
+    linhasMantidas = valoresAtuais
+      .filter(function (linha) {
+        const dataLinha = normalizarDataIso_(linha[0]);
+        return dataLinha && !datasSubstituir[dataLinha];
+      })
+      .map(function (linha) {
+        return [
+          normalizarDataIso_(linha[0]),
+          normalizarTextoDataHora_(linha[1]),
+          String(linha[2] || '').trim(),
+          String(linha[3] || '').trim(),
+          String(linha[4] || CONFIG.MUNICIPIO_ALVO).trim(),
+          String(linha[5] || CONFIG.UF_ALVO).trim(),
+          String(linha[6] || CONFIG.COD_IBGE_SAO_CARLOS).trim(),
+          Number(linha[7]) || CENTRO_SAO_CARLOS.lat,
+          Number(linha[8]) || CENTRO_SAO_CARLOS.lon,
+          converterNumeroChuva_(linha[9]).valor,
+          normalizarTextoDataHora_(linha[10]),
+          String(linha[11] || '').trim()
+        ];
+      });
+  }
+
+  const linhasNovas = novosRegistros.map(registroParaLinha_);
+  const todasAsLinhas = linhasMantidas.concat(linhasNovas);
+
+  // Ordena cronologicamente por data e, dentro do mesmo dia, por acumulado 24h desc
+  todasAsLinhas.sort(function (a, b) {
+    if (a[0] !== b[0]) {
+      return a[0].localeCompare(b[0]);
+    }
+    return Number(b[9]) - Number(a[9]);
+  });
+
+  if (ultimaLinha > 1) {
+    abaHistorico.getRange(2, 1, ultimaLinha - 1, CABECALHOS.length).clearContent();
+  }
+
+  if (todasAsLinhas.length > 0) {
+    abaHistorico.getRange(2, 1, todasAsLinhas.length, CABECALHOS.length).setValues(todasAsLinhas);
+    aplicarFormatacaoDados_(abaHistorico, todasAsLinhas.length);
+  }
+}
+
+/**
+ * Carga inicial idempotente de Novembro/2026 em Historico_Diario.
+ * Só insere os registros se ainda não houver nenhum dado de '2026-11' na aba.
+ */
+function garantirHistoricoNovembro2026_(abaHistorico) {
+  const ultimaLinha = abaHistorico.getLastRow();
+  if (ultimaLinha > 1) {
+    const datasExistentes = abaHistorico.getRange(2, 1, ultimaLinha - 1, 1).getValues();
+    for (let i = 0; i < datasExistentes.length; i++) {
+      if (normalizarDataIso_(datasExistentes[i][0]).indexOf('2026-11') === 0) {
+        return false;
+      }
+    }
+  }
+
+  const timestampCarga = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const coordCj = COORDENADAS_FALLBACK_SAO_CARLOS.porId['7274'];
+  const coordJsp = COORDENADAS_FALLBACK_SAO_CARLOS.porId['7273'];
+  const registrosNov = [];
+
+  for (let i = 0; i < DADOS_NOVEMBRO_2026_ANEXO.length; i++) {
+    const dia = DADOS_NOVEMBRO_2026_ANEXO[i];
+    const partes = dia.data.split('-');
+    const medicaoBr = partes[2] + '/' + partes[1] + '/' + partes[0].slice(2) + ' 23:50';
+
+    registrosNov.push({
+      dataColeta: dia.data,
+      timestampColeta: timestampCarga,
+      id: '7274',
+      nome: 'Cidade Jardim',
+      municipio: CONFIG.MUNICIPIO_ALVO,
+      uf: CONFIG.UF_ALVO,
+      codIbge: CONFIG.COD_IBGE_SAO_CARLOS,
+      latitude: coordCj.lat,
+      longitude: coordCj.lon,
+      acumulado24h: Number(dia.cidadeJardim),
+      dataHoraMedicao: medicaoBr,
+      fonte: 'CEMADEN_CSV_IMPORTADO'
+    });
+
+    registrosNov.push({
+      dataColeta: dia.data,
+      timestampColeta: timestampCarga,
+      id: '7273',
+      nome: 'Jardim São Paulo',
+      municipio: CONFIG.MUNICIPIO_ALVO,
+      uf: CONFIG.UF_ALVO,
+      codIbge: CONFIG.COD_IBGE_SAO_CARLOS,
+      latitude: coordJsp.lat,
+      longitude: coordJsp.lon,
+      acumulado24h: Number(dia.jardimSaoPaulo),
+      dataHoraMedicao: medicaoBr,
+      fonte: 'CEMADEN_CSV_IMPORTADO'
+    });
+  }
+
+  mesclarRegistrosHistorico_(abaHistorico, {}, registrosNov);
+  SpreadsheetApp.flush();
+  return true;
+}
+
+/* ============================================================================
+ * ESTRUTURA DO GOOGLE SHEETS
+ * ============================================================================ */
+
+/**
+ * Garante a existência e formatação das abas Historico_Diario e Ultima_Coleta.
+ */
+function garantirEstruturaPlanilha_() {
+  const ss = obterPlanilhaAtiva_();
+  const abaHistorico = criarOuConfigurarAba_(ss, CONFIG.ABA_HISTORICO);
+  const abaUltima = criarOuConfigurarAba_(ss, CONFIG.ABA_ULTIMA_COLETA);
+
+  return {
+    planilha: ss,
+    abaHistorico: abaHistorico,
+    abaUltima: abaUltima
+  };
+}
+
+/**
+ * Obtém a planilha ativa com mensagem clara caso o script não esteja vinculado.
+ */
+function obterPlanilhaAtiva_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error(
+      'Nenhuma planilha Google Sheets ativa foi encontrada. Crie este projeto a partir ' +
+      'de uma planilha (Extensões > Apps Script).'
+    );
+  }
+  return ss;
+}
+
+/**
+ * Cria a aba se não existir, define cabeçalhos e congela a primeira linha.
+ */
+function criarOuConfigurarAba_(ss, nomeAba) {
+  let aba = ss.getSheetByName(nomeAba);
+  if (!aba) {
+    aba = ss.insertSheet(nomeAba);
+  }
+
+  const intervaloCabecalho = aba.getRange(1, 1, 1, CABECALHOS.length);
+  const cabecalhoAtual = intervaloCabecalho.getValues()[0];
+  const precisaCabecalho = cabecalhoAtual.some(function (valor, idx) {
+    return String(valor).trim() !== CABECALHOS[idx];
+  });
+
+  if (precisaCabecalho) {
+    intervaloCabecalho.setValues([CABECALHOS]);
+  }
+
+  intervaloCabecalho
+    .setFontWeight('bold')
+    .setBackground('#0f172a')
+    .setFontColor('#f8fafc');
+
+  if (aba.getFrozenRows() !== 1) {
+    aba.setFrozenRows(1);
+  }
+
+  return aba;
+}
+
+/**
+ * Aplica formatação de texto nas colunas de data/ID e numérica nas medidas.
+ */
+function aplicarFormatacaoDados_(aba, totalLinhas) {
+  if (totalLinhas <= 0) {
+    return;
+  }
+  aba.getRange(2, 1, totalLinhas, 3).setNumberFormat('@');         // Data_Coleta, Timestamp, ID
+  aba.getRange(2, 7, totalLinhas, 1).setNumberFormat('@');         // Cod_IBGE
+  aba.getRange(2, 8, totalLinhas, 2).setNumberFormat('0.0000');    // Latitude, Longitude
+  aba.getRange(2, 10, totalLinhas, 1).setNumberFormat('0.0');      // Acumulado_24h_mm
+  aba.getRange(2, 11, totalLinhas, 1).setNumberFormat('@');        // Data_Hora_Medicao
+}
+
+/* ============================================================================
+ * API INTERNA PARA O FRONTEND (google.script.run)
+ * ============================================================================ */
+
+/**
+ * Dispara coleta imediata no CEMADEN e retorna o payload atualizado do painel.
+ *
+ * @param {number} diasHistorico Quantidade de dias na série histórica (7, 15, 30).
+ * @param {string} mesSelecionado Mês no formato 'yyyy-MM' (opcional).
+ * @return {Object} Dados completos do dashboard.
+ */
+function atualizarDadosAgora(diasHistorico, mesSelecionado) {
+  coletarDadosCemaden();
+  return obterDadosDashboard(diasHistorico, mesSelecionado);
+}
+
+/**
+ * Retorna os indicadores, estações da última coleta, série histórica diária
+ * filtrada pelos últimos N dias e série mensal detalhada por estação.
+ *
+ * @param {number} diasHistorico Quantidade de dias (padrão 15).
+ * @param {string} mesSelecionado Mês no formato 'yyyy-MM' (opcional).
+ * @return {Object} Payload do dashboard.
+ */
+function obterDadosDashboard(diasHistorico, mesSelecionado) {
+  const diasSolicitados = Number(diasHistorico);
+  const dias = [7, 15, 30].indexOf(diasSolicitados) !== -1
+    ? diasSolicitados
+    : CONFIG.DIAS_PADRAO_DASHBOARD;
+
+  const estrutura = garantirEstruturaPlanilha_();
+  garantirHistoricoNovembro2026_(estrutura.abaHistorico);
+
+  let estacoes = lerRegistrosAba_(estrutura.abaUltima);
+  let historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+
+  // Na primeira abertura (Ultima_Coleta ainda vazia), dispara coleta automática do CEMADEN
+  if (estacoes.length === 0) {
+    coletarDadosCemaden();
+    estacoes = lerRegistrosAba_(estrutura.abaUltima);
+    historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+  }
+
+  // Ordena estações da última coleta do maior acumulado para o menor
+  estacoes.sort(function (a, b) {
+    if (b.acumulado24h !== a.acumulado24h) {
+      return b.acumulado24h - a.acumulado24h;
+    }
+    return a.nome.localeCompare(b.nome, 'pt-BR');
+  });
+
+  // Cálculo dos KPIs da última coleta
+  let soma24h = 0;
+  let maxima24h = 0;
+  let estacaoMaxima = estacoes.length > 0 ? estacoes[0].nome : '—';
+  let ultimaAtualizacao = '';
+  let fonte = '';
+
+  for (let i = 0; i < estacoes.length; i++) {
+    const est = estacoes[i];
+    soma24h += est.acumulado24h;
+    if (i === 0 || est.acumulado24h > maxima24h) {
+      maxima24h = est.acumulado24h;
+      estacaoMaxima = est.nome;
+    }
+    if (!ultimaAtualizacao && est.timestampColeta) {
+      ultimaAtualizacao = est.timestampColeta;
+    }
+    if (!fonte && est.fonte) {
+      fonte = est.fonte;
+    }
+  }
+
+  const media24h = estacoes.length > 0
+    ? Number((soma24h / estacoes.length).toFixed(2))
+    : 0;
+
+  // Agrupamento do histórico por data (yyyy-MM-dd)
+  const mapaPorDia = {};
+  for (let i = 0; i < historicoCompleto.length; i++) {
+    const reg = historicoCompleto[i];
+    if (!reg.dataColeta) {
+      continue;
+    }
+    if (!mapaPorDia[reg.dataColeta]) {
+      mapaPorDia[reg.dataColeta] = {
+        soma: 0,
+        quantidade: 0,
+        maxima: 0
+      };
+    }
+    const grupo = mapaPorDia[reg.dataColeta];
+    grupo.soma += reg.acumulado24h;
+    grupo.quantidade += 1;
+    if (reg.acumulado24h > grupo.maxima) {
+      grupo.maxima = reg.acumulado24h;
+    }
+  }
+
+  const datasOrdenadas = Object.keys(mapaPorDia).sort();
+  const corteInicio = datasOrdenadas.length > dias ? datasOrdenadas.length - dias : 0;
+  const datasFiltradas = datasOrdenadas.slice(corteInicio);
+
+  const serieHistorica = datasFiltradas.map(function (dataIso) {
+    const g = mapaPorDia[dataIso];
+    const mediaDia = g.quantidade > 0 ? Number((g.soma / g.quantidade).toFixed(2)) : 0;
+    return {
+      data: dataIso,
+      media: mediaDia,
+      maxima: Number(g.maxima.toFixed(2)),
+      estacoesCount: g.quantidade
+    };
+  });
+
+  const dadosMensais = montarDadosMensais_(historicoCompleto, mesSelecionado);
+
+  return {
+    sucesso: true,
+    diasHistorico: dias,
+    ultimaAtualizacao: ultimaAtualizacao,
+    fonte: fonte || (PED_TOKEN.trim() ? 'CEMADEN_PED_API' : 'CEMADEN_PUBLICO_SP'),
+    kpis: {
+      media24h: media24h,
+      maxima24h: Number(maxima24h.toFixed(2)),
+      estacaoMaxima: estacaoMaxima,
+      totalEstacoes: estacoes.length
+    },
+    estacoes: estacoes,
+    serieHistorica: serieHistorica,
+    dadosMensais: dadosMensais
+  };
+}
+
+/**
+ * Retorna apenas a série mensal por estação para troca rápida do seletor de mês.
+ *
+ * @param {string} mesIso Mês no formato 'yyyy-MM'.
+ * @return {Object} Dados mensais consolidados.
+ */
+function obterSerieMensal(mesIso) {
+  const estrutura = garantirEstruturaPlanilha_();
+  garantirHistoricoNovembro2026_(estrutura.abaHistorico);
+  const historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+  return {
+    sucesso: true,
+    dadosMensais: montarDadosMensais_(historicoCompleto, mesIso)
+  };
+}
+
+/**
+ * Importa um CSV oficial do CEMADEN (leituras subdiárias 00:00–23:59) ou um
+ * CSV diário resumido para atualizar Historico_Diario sem duplicidades.
+ *
+ * @param {string} conteudoCsv Conteúdo textual do arquivo CSV enviado.
+ * @return {Object} Resumo da importação e dados mensais atualizados.
+ */
+function importarHistoricoCsvCemaden(conteudoCsv) {
+  const textoLimpo = String(conteudoCsv || '').replace(/^\uFEFF/, '');
+  if (!textoLimpo.trim()) {
+    throw new Error('O arquivo CSV enviado está vazio.');
+  }
+
+  const linhasBrutas = textoLimpo.split(/\r?\n/).filter(function (l) {
+    return l.trim().length > 0;
+  });
+
+  const cabecalhoBrutoIdx = encontrarLinhaCabecalhoBruto_(linhasBrutas);
+  const cabecalhoResumoIdx = cabecalhoBrutoIdx === -1 ? encontrarLinhaCabecalhoResumo_(linhasBrutas) : -1;
+
+  if (cabecalhoBrutoIdx === -1 && cabecalhoResumoIdx === -1) {
+    throw new Error(
+      'Cabeçalho CSV não reconhecido. Envie o CSV padrão do CEMADEN ' +
+      '(municipio, codEstacao, nomeEstacao, datahora, valorMedida) ou resumo diário.'
+    );
+  }
+
+  const parsed = cabecalhoBrutoIdx !== -1
+    ? agregarCsvBrutoCemaden_(linhasBrutas, cabecalhoBrutoIdx)
+    : agregarCsvResumoDiario_(linhasBrutas, cabecalhoResumoIdx);
+
+  if (parsed.registros.length === 0) {
+    throw new Error('Nenhum registro válido de São Carlos (SP) foi encontrado no CSV enviado.');
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) {
+    throw new Error('Outra atualização está em andamento. Tente importar novamente em alguns segundos.');
+  }
+
+  try {
+    const estrutura = garantirEstruturaPlanilha_();
+    garantirHistoricoNovembro2026_(estrutura.abaHistorico);
+    mesclarRegistrosHistorico_(estrutura.abaHistorico, parsed.datasSubstituir, parsed.registros);
+    SpreadsheetApp.flush();
+
+    const historicoAtualizado = lerRegistrosAba_(estrutura.abaHistorico);
+    const dadosMensais = montarDadosMensais_(historicoAtualizado, parsed.mesPrincipal);
+
+    return {
+      sucesso: true,
+      totalDiasImportados: Object.keys(parsed.datasSubstituir).length,
+      totalRegistros: parsed.registros.length,
+      mesPrincipal: parsed.mesPrincipal,
+      dadosMensais: dadosMensais
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Gera o histórico completo da aba Historico_Diario em formato CSV separado
+ * por ponto e vírgula (;) com BOM UTF-8 (\uFEFF) para Excel em português.
+ *
+ * @return {Object} Conteúdo e metadados do arquivo CSV.
+ */
+function exportarHistoricoCSV() {
+  const estrutura = garantirEstruturaPlanilha_();
+  const registros = lerRegistrosAba_(estrutura.abaHistorico);
+
+  if (registros.length === 0) {
+    throw new Error('Ainda não há registros no histórico para exportar. Clique em "Atualizar Agora" primeiro.');
+  }
+
+  const linhasCsv = [CABECALHOS.map(escaparCampoCSV_).join(';')];
+
+  for (let i = 0; i < registros.length; i++) {
+    const r = registros[i];
+    const campos = [
+      r.dataColeta,
+      r.timestampColeta,
+      r.id,
+      r.nome,
+      r.municipio,
+      r.uf,
+      r.codIbge,
+      String(r.latitude).replace('.', ','),
+      String(r.longitude).replace('.', ','),
+      r.acumulado24h.toFixed(1).replace('.', ','),
+      r.dataHoraMedicao,
+      r.fonte
+    ];
+    linhasCsv.push(campos.map(escaparCampoCSV_).join(';'));
+  }
+
+  const dataHoje = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+
+  return {
+    sucesso: true,
+    nomeArquivo: 'pluviometria_cemaden_sao_carlos_' + dataHoje + '.csv',
+    mimeType: 'text/csv;charset=utf-8;',
+    conteudo: '\uFEFF' + linhasCsv.join('\r\n')
+  };
+}
+
+/**
+ * Gera um GeoJSON FeatureCollection válido em EPSG:4326 ([longitude, latitude])
+ * com as estações da última coleta pronto para abrir no QGIS.
+ *
+ * @return {Object} Conteúdo e metadados do arquivo GeoJSON.
+ */
+function exportarEstacoesGeoJSON() {
+  const estrutura = garantirEstruturaPlanilha_();
+  const estacoes = lerRegistrosAba_(estrutura.abaUltima);
+
+  if (estacoes.length === 0) {
+    throw new Error('Nenhuma estação coletada ainda para exportar GeoJSON. Clique em "Atualizar Agora" primeiro.');
+  }
+
+  const features = estacoes.map(function (est) {
+    return {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [Number(est.longitude), Number(est.latitude)]
+      },
+      properties: {
+        id: est.id,
+        nome: est.nome,
+        municipio: est.municipio,
+        uf: est.uf,
+        ibge: est.codIbge,
+        acumulado_24h_mm: Number(est.acumulado24h),
+        data_medicao: est.dataHoraMedicao,
+        data_coleta: est.dataColeta,
+        timestamp_coleta: est.timestampColeta,
+        url_grafico: CONFIG.URL_GRAFICO_BASE + encodeURIComponent(est.id)
+      }
+    };
+  });
+
+  const featureCollection = {
+    type: 'FeatureCollection',
+    name: 'cemaden_estacoes_sao_carlos',
+    crs: {
+      type: 'name',
+      properties: {
+        name: 'urn:ogc:def:crs:OGC:1.3:CRS84'
+      }
+    },
+    features: features
+  };
+
+  const dataHoje = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+
+  return {
+    sucesso: true,
+    nomeArquivo: 'cemaden_estacoes_sao_carlos_' + dataHoje + '.geojson',
+    mimeType: 'application/geo+json;charset=utf-8;',
+    conteudo: JSON.stringify(featureCollection, null, 2)
+  };
+}
+
+/* ============================================================================
+ * FUNÇÕES AUXILIARES DE LEITURA E NORMALIZAÇÃO
+ * ============================================================================ */
+
+/**
+ * Lê todas as linhas de dados de uma aba e devolve objetos com tipos primitivos.
+ */
+function lerRegistrosAba_(aba) {
+  const ultimaLinha = aba.getLastRow();
+  if (ultimaLinha <= 1) {
+    return [];
+  }
+
+  const valores = aba.getRange(2, 1, ultimaLinha - 1, CABECALHOS.length).getValues();
+  const registros = [];
+
+  for (let i = 0; i < valores.length; i++) {
+    const linha = valores[i];
+    const dataColeta = normalizarDataIso_(linha[0]);
+    const id = String(linha[2] || '').trim();
+    const nome = String(linha[3] || '').trim();
+
+    if (!dataColeta && !id && !nome) {
+      continue;
+    }
+
+    const lat = converterCoordenada_(linha[7]);
+    const lon = converterCoordenada_(linha[8]);
+
+    registros.push({
+      dataColeta: dataColeta,
+      timestampColeta: normalizarTextoDataHora_(linha[1]),
+      id: id,
+      nome: nome,
+      municipio: String(linha[4] || CONFIG.MUNICIPIO_ALVO).trim(),
+      uf: String(linha[5] || CONFIG.UF_ALVO).trim(),
+      codIbge: String(linha[6] || CONFIG.COD_IBGE_SAO_CARLOS).trim(),
+      latitude: lat !== null ? lat : CENTRO_SAO_CARLOS.lat,
+      longitude: lon !== null ? lon : CENTRO_SAO_CARLOS.lon,
+      acumulado24h: converterNumeroChuva_(linha[9]).valor,
+      dataHoraMedicao: normalizarTextoDataHora_(linha[10]),
+      fonte: String(linha[11] || '').trim(),
+      urlGrafico: id ? (CONFIG.URL_GRAFICO_BASE + encodeURIComponent(id)) : ''
+    });
+  }
+
+  return registros;
+}
+
+/**
+ * Normaliza células de data do Google Sheets (Date ou string) para 'yyyy-MM-dd'.
+ */
+function normalizarDataIso_(valor) {
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  }
+  const texto = String(valor || '').trim();
+  if (!texto) {
+    return '';
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(texto)) {
+    return texto.slice(0, 10);
+  }
+  const matchBr = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (matchBr) {
+    return matchBr[3] + '-' + matchBr[2] + '-' + matchBr[1];
+  }
+  return texto;
+}
+
+/**
+ * Garante que valores de data/hora lidos da planilha virem strings puras.
+ */
+function normalizarTextoDataHora_(valor) {
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss');
+  }
+  return String(valor || '').trim();
+}
+
+/**
+ * Remove acentos e converte para maiúsculas para comparação segura de texto.
+ */
+function normalizarTextoComparacao_(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Converte leitura pluviométrica (ex.: 24.6, "24,6", "-", null) para número >= 0.
+ */
+function converterNumeroChuva_(valor) {
+  if (valor === null || valor === undefined) {
+    return { valor: 0, semRegistro: true };
+  }
+  if (typeof valor === 'number') {
+    if (!isFinite(valor) || valor < 0) {
+      return { valor: 0, semRegistro: true };
+    }
+    return { valor: Number(valor.toFixed(2)), semRegistro: false };
+  }
+
+  const texto = String(valor).trim();
+  if (!texto || texto === '-' || texto.toLowerCase() === 'null' || texto.toLowerCase() === 'na') {
+    return { valor: 0, semRegistro: true };
+  }
+
+  const numero = Number(texto.replace(',', '.'));
+  if (!isFinite(numero) || numero < 0) {
+    return { valor: 0, semRegistro: true };
+  }
+  return { valor: Number(numero.toFixed(2)), semRegistro: false };
+}
+
+/**
+ * Converte coordenada geográfica numérica com segurança.
+ */
+function converterCoordenada_(valor) {
+  if (valor === null || valor === undefined || valor === '') {
+    return null;
+  }
+  const numero = typeof valor === 'number'
+    ? valor
+    : Number(String(valor).trim().replace(',', '.'));
+  return isFinite(numero) ? numero : null;
+}
+
+/**
+ * Escapa valores de células CSV segundo padrão RFC 4180 para separador ';'.
+ */
+function escaparCampoCSV_(valor) {
+  const texto = valor === null || valor === undefined ? '' : String(valor);
+  if (/[;"\r\n]/.test(texto)) {
+    return '"' + texto.replace(/"/g, '""') + '"';
+  }
+  return texto;
+}
+
+/* ============================================================================
+ * SÉRIE MENSAL POR ESTAÇÃO E IMPORTADOR DE CSV DO CEMADEN
+ * ============================================================================ */
+
+/**
+ * Consolida os registros de Historico_Diario por mês ('yyyy-MM') e por estação,
+ * gerando eixo diário contínuo, totais mensais e média diária das estações.
+ */
+function montarDadosMensais_(historicoCompleto, mesSelecionado) {
+  const porMes = {};
+
+  for (let i = 0; i < historicoCompleto.length; i++) {
+    const reg = historicoCompleto[i];
+    if (!reg.dataColeta || !/^\d{4}-\d{2}-\d{2}$/.test(reg.dataColeta)) {
+      continue;
+    }
+    const mesIso = reg.dataColeta.slice(0, 7);
+    const nomeEst = normalizarNomeEstacaoCanonico_(reg.nome);
+    if (!nomeEst) {
+      continue;
+    }
+
+    if (!porMes[mesIso]) {
+      porMes[mesIso] = {
+        diasComDado: {},
+        estacoes: {},
+        porDiaEstacao: {}
+      };
+    }
+
+    const grupoMes = porMes[mesIso];
+    grupoMes.diasComDado[reg.dataColeta] = true;
+    grupoMes.estacoes[nomeEst] = true;
+    if (!grupoMes.porDiaEstacao[reg.dataColeta]) {
+      grupoMes.porDiaEstacao[reg.dataColeta] = {};
+    }
+    grupoMes.porDiaEstacao[reg.dataColeta][nomeEst] = Number(reg.acumulado24h) || 0;
+  }
+
+  const chavesMes = Object.keys(porMes).sort().reverse();
+  const mesesDisponiveis = chavesMes.map(function (m) {
+    return {
+      valor: m,
+      rotulo: formatarRotuloMes_(m),
+      totalDias: Object.keys(porMes[m].diasComDado).length
+    };
+  });
+
+  if (mesesDisponiveis.length === 0) {
+    return {
+      mesSelecionado: '',
+      rotuloMes: '',
+      mesesDisponiveis: [],
+      datas: [],
+      labels: [],
+      seriesEstacoes: [],
+      mediaDiaria: [],
+      totalMediaMes: 0
+    };
+  }
+
+  const mesPedido = String(mesSelecionado || '').trim();
+  let mesAtivo = '';
+  if (mesPedido && porMes[mesPedido]) {
+    mesAtivo = mesPedido;
+  } else {
+    const mesComSerie = mesesDisponiveis.filter(function (m) { return m.totalDias >= 2; });
+    mesAtivo = mesComSerie.length > 0 ? mesComSerie[0].valor : mesesDisponiveis[0].valor;
+  }
+
+  const infoMes = porMes[mesAtivo];
+  const partesMes = mesAtivo.split('-');
+  const ano = Number(partesMes[0]);
+  const mesNum = Number(partesMes[1]);
+  const mesAtualIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM');
+
+  let ultimoDia = new Date(ano, mesNum, 0).getDate();
+  if (mesAtivo >= mesAtualIso) {
+    const diasPresentes = Object.keys(infoMes.diasComDado).sort();
+    const ultimoDiaDado = diasPresentes.length > 0
+      ? Number(diasPresentes[diasPresentes.length - 1].slice(8, 10))
+      : 1;
+    ultimoDia = Math.max(1, ultimoDiaDado);
+  }
+
+  const estacoesNoMes = Object.keys(infoMes.estacoes).sort(function (a, b) {
+    return a.localeCompare(b, 'pt-BR');
+  });
+
+  const datas = [];
+  const labels = [];
+  const mesStr = String(mesNum).padStart(2, '0');
+
+  for (let d = 1; d <= ultimoDia; d++) {
+    const diaStr = String(d).padStart(2, '0');
+    datas.push(mesAtivo + '-' + diaStr);
+    labels.push(diaStr + '/' + mesStr);
+  }
+
+  const seriesEstacoes = estacoesNoMes.map(function (nomeEst) {
+    let somaMes = 0;
+    const valores = datas.map(function (dataIso) {
+      const mapaDia = infoMes.porDiaEstacao[dataIso] || {};
+      const val = mapaDia[nomeEst] !== undefined ? Number(mapaDia[nomeEst]) : 0;
+      somaMes += val;
+      return Number(val.toFixed(2));
+    });
+
+    return {
+      nome: nomeEst,
+      totalMes: Number(somaMes.toFixed(2)),
+      valores: valores
+    };
+  });
+
+  let somaMediaMes = 0;
+  const mediaDiaria = datas.map(function (dataIso, idx) {
+    let somaDia = 0;
+    for (let j = 0; j < seriesEstacoes.length; j++) {
+      somaDia += seriesEstacoes[j].valores[idx];
+    }
+    const mediaDia = seriesEstacoes.length > 0
+      ? Number((somaDia / seriesEstacoes.length).toFixed(2))
+      : 0;
+    somaMediaMes += mediaDia;
+    return mediaDia;
+  });
+
+  return {
+    mesSelecionado: mesAtivo,
+    rotuloMes: formatarRotuloMes_(mesAtivo),
+    mesesDisponiveis: mesesDisponiveis,
+    datas: datas,
+    labels: labels,
+    seriesEstacoes: seriesEstacoes,
+    mediaDiaria: mediaDiaria,
+    totalMediaMes: Number(somaMediaMes.toFixed(2))
+  };
+}
+
+/**
+ * Converte '2026-11' para 'Novembro/2026'.
+ */
+function formatarRotuloMes_(mesIso) {
+  const nomesMeses = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+  const partes = String(mesIso || '').split('-');
+  if (partes.length !== 2) {
+    return mesIso;
+  }
+  const idx = Number(partes[1]) - 1;
+  const nome = nomesMeses[idx] || partes[1];
+  return nome + '/' + partes[0];
+}
+
+/**
+ * Localiza o índice do cabeçalho do CSV bruto do CEMADEN.
+ */
+function encontrarLinhaCabecalhoBruto_(linhas) {
+  for (let i = 0; i < Math.min(linhas.length, 15); i++) {
+    const norm = normalizarTextoComparacao_(linhas[i]);
+    if (norm.indexOf('NOMEESTACAO') !== -1 && norm.indexOf('VALORMEDIDA') !== -1) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Localiza o índice do cabeçalho do CSV diário resumido (ex.: Data,Cidade Jardim (mm),...).
+ */
+function encontrarLinhaCabecalhoResumo_(linhas) {
+  for (let i = 0; i < Math.min(linhas.length, 15); i++) {
+    const norm = normalizarTextoComparacao_(linhas[i]);
+    if (norm.indexOf('DATA') === 0 || norm.indexOf('"DATA"') === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Agrega leituras subdiárias (00:00–23:59) do CSV bruto do CEMADEN por dia e estação.
+ */
+function agregarCsvBrutoCemaden_(linhas, idxCabecalho) {
+  const sep = detectarDelimitadorCsv_(linhas[idxCabecalho]);
+  const cols = dividirLinhaCsv_(linhas[idxCabecalho], sep).map(normalizarTextoComparacao_);
+
+  const idxMun = cols.indexOf('MUNICIPIO');
+  const idxUf = cols.indexOf('UF');
+  const idxCod = cols.indexOf('CODESTACAO');
+  const idxNome = cols.indexOf('NOMEESTACAO');
+  const idxLat = cols.indexOf('LATITUDE');
+  const idxLon = cols.indexOf('LONGITUDE');
+  const idxDataHora = cols.indexOf('DATAHORA');
+  const idxValor = cols.indexOf('VALORMEDIDA');
+  const idxData = cols.indexOf('DATA');
+
+  const acumulado = {};
+  const mesesContagem = {};
+
+  for (let i = idxCabecalho + 1; i < linhas.length; i++) {
+    const celulas = dividirLinhaCsv_(linhas[i], sep);
+    if (celulas.length <= idxValor) {
+      continue;
+    }
+
+    const mun = idxMun !== -1 ? normalizarTextoComparacao_(celulas[idxMun]) : '';
+    const uf = idxUf !== -1 ? normalizarTextoComparacao_(celulas[idxUf]) : '';
+    const codEst = idxCod !== -1 ? String(celulas[idxCod] || '').trim() : '';
+
+    if (mun && mun !== 'SAO CARLOS') {
+      continue;
+    }
+    if (uf && uf !== 'SP') {
+      continue;
+    }
+
+    const dataBruta = idxData !== -1 && celulas[idxData]
+      ? celulas[idxData]
+      : (idxDataHora !== -1 ? celulas[idxDataHora] : '');
+    const dataIso = normalizarDataIso_(dataBruta);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dataIso)) {
+      continue;
+    }
+
+    const nomeEst = normalizarNomeEstacaoCanonico_(idxNome !== -1 ? celulas[idxNome] : '');
+    if (!nomeEst) {
+      continue;
+    }
+
+    const chave = dataIso + '||' + nomeEst;
+    if (!acumulado[chave]) {
+      const idMapeado = resolverIdPorCodigoCemaden_(codEst, nomeEst);
+      const lat = idxLat !== -1 ? converterCoordenada_(celulas[idxLat]) : null;
+      const lon = idxLon !== -1 ? converterCoordenada_(celulas[idxLon]) : null;
+      const coordFallback = COORDENADAS_FALLBACK_SAO_CARLOS.porNome[normalizarTextoComparacao_(nomeEst)] || CENTRO_SAO_CARLOS;
+
+      acumulado[chave] = {
+        dataIso: dataIso,
+        id: idMapeado,
+        nome: nomeEst,
+        latitude: lat !== null ? lat : coordFallback.lat,
+        longitude: lon !== null ? lon : coordFallback.lon,
+        soma: 0
+      };
+    }
+
+    acumulado[chave].soma += converterNumeroChuva_(celulas[idxValor]).valor;
+    const mes = dataIso.slice(0, 7);
+    mesesContagem[mes] = (mesesContagem[mes] || 0) + 1;
+  }
+
+  return finalizarRegistrosCsv_(acumulado, mesesContagem);
+}
+
+/**
+ * Lê CSV resumido por dia (ex.: Data,Cidade Jardim (mm),Jardim São Paulo (mm),Média...).
+ */
+function agregarCsvResumoDiario_(linhas, idxCabecalho) {
+  const sep = detectarDelimitadorCsv_(linhas[idxCabecalho]);
+  const headersOrig = dividirLinhaCsv_(linhas[idxCabecalho], sep);
+  const colunasEstacao = [];
+
+  for (let c = 1; c < headersOrig.length; c++) {
+    const bruto = String(headersOrig[c] || '').trim();
+    const norm = normalizarTextoComparacao_(bruto);
+    if (!bruto || norm.indexOf('MEDIA') !== -1 || norm.indexOf('TOTAL') !== -1) {
+      continue;
+    }
+    const nomeLimpo = normalizarNomeEstacaoCanonico_(bruto.replace(/\s*\(mm\)\s*$/i, ''));
+    if (nomeLimpo) {
+      colunasEstacao.push({ idx: c, nome: nomeLimpo });
+    }
+  }
+
+  const acumulado = {};
+  const mesesContagem = {};
+
+  for (let i = idxCabecalho + 1; i < linhas.length; i++) {
+    const celulas = dividirLinhaCsv_(linhas[i], sep);
+    const dataIso = normalizarDataIso_(celulas[0]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dataIso)) {
+      continue;
+    }
+
+    for (let k = 0; k < colunasEstacao.length; k++) {
+      const col = colunasEstacao[k];
+      const chave = dataIso + '||' + col.nome;
+      const idMapeado = resolverIdPorCodigoCemaden_('', col.nome);
+      const coordFallback = COORDENADAS_FALLBACK_SAO_CARLOS.porNome[normalizarTextoComparacao_(col.nome)] || CENTRO_SAO_CARLOS;
+
+      acumulado[chave] = {
+        dataIso: dataIso,
+        id: idMapeado,
+        nome: col.nome,
+        latitude: coordFallback.lat,
+        longitude: coordFallback.lon,
+        soma: converterNumeroChuva_(celulas[col.idx]).valor
+      };
+    }
+
+    const mes = dataIso.slice(0, 7);
+    mesesContagem[mes] = (mesesContagem[mes] || 0) + 1;
+  }
+
+  return finalizarRegistrosCsv_(acumulado, mesesContagem);
+}
+
+/**
+ * Converte mapa agregado de CSV para lista de registros padrão de Historico_Diario.
+ */
+function finalizarRegistrosCsv_(acumulado, mesesContagem) {
+  const timestampIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const datasSubstituir = {};
+  const registros = [];
+
+  const chaves = Object.keys(acumulado).sort();
+  for (let i = 0; i < chaves.length; i++) {
+    const item = acumulado[chaves[i]];
+    const partes = item.dataIso.split('-');
+    const medicaoBr = partes[2] + '/' + partes[1] + '/' + partes[0].slice(2) + ' 23:50';
+
+    datasSubstituir[item.dataIso] = true;
+    registros.push({
+      dataColeta: item.dataIso,
+      timestampColeta: timestampIso,
+      id: item.id,
+      nome: item.nome,
+      municipio: CONFIG.MUNICIPIO_ALVO,
+      uf: CONFIG.UF_ALVO,
+      codIbge: CONFIG.COD_IBGE_SAO_CARLOS,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      acumulado24h: Number(item.soma.toFixed(2)),
+      dataHoraMedicao: medicaoBr,
+      fonte: 'CEMADEN_CSV_IMPORTADO'
+    });
+  }
+
+  const meses = Object.keys(mesesContagem).sort().reverse();
+  return {
+    datasSubstituir: datasSubstituir,
+    registros: registros,
+    mesPrincipal: meses.length > 0 ? meses[0] : ''
+  };
+}
+
+/**
+ * Detecta ';' ou ',' na linha de cabeçalho CSV.
+ */
+function detectarDelimitadorCsv_(linha) {
+  const qtdPontoVirgula = (linha.match(/;/g) || []).length;
+  const qtdVirgula = (linha.match(/,/g) || []).length;
+  return qtdPontoVirgula > qtdVirgula ? ';' : ',';
+}
+
+/**
+ * Divide uma linha CSV respeitando campos entre aspas.
+ */
+function dividirLinhaCsv_(linha, separador) {
+  const resultado = [];
+  let atual = '';
+  let emAspas = false;
+
+  for (let i = 0; i < linha.length; i++) {
+    const ch = linha.charAt(i);
+    if (ch === '"') {
+      if (emAspas && linha.charAt(i + 1) === '"') {
+        atual += '"';
+        i++;
+      } else {
+        emAspas = !emAspas;
+      }
+    } else if (ch === separador && !emAspas) {
+      resultado.push(atual.trim());
+      atual = '';
+    } else {
+      atual += ch;
+    }
+  }
+  resultado.push(atual.trim());
+  return resultado;
+}
+
+/**
+ * Padroniza variações de grafia dos nomes das estações de São Carlos.
+ */
+function normalizarNomeEstacaoCanonico_(nome) {
+  const limpo = String(nome || '').trim();
+  const norm = normalizarTextoComparacao_(limpo);
+  if (norm === 'JARDIM SAO PAULO') return 'Jardim São Paulo';
+  if (norm === 'CIDADE JARDIM') return 'Cidade Jardim';
+  if (norm === 'AGUA VERMELHA') return 'Agua Vermelha';
+  return limpo;
+}
+
+/**
+ * Mapeia códigos do CSV histórico do CEMADEN (ex.: 354890601A) para os IDs PCD.
+ */
+function resolverIdPorCodigoCemaden_(codEstacao, nomeEstacao) {
+  const cod = String(codEstacao || '').trim().toUpperCase();
+  if (cod === '354890601A') return '7273';
+  if (cod === '354890602A') return '7274';
+
+  const norm = normalizarTextoComparacao_(nomeEstacao);
+  if (norm === 'JARDIM SAO PAULO') return '7273';
+  if (norm === 'CIDADE JARDIM') return '7274';
+  if (norm === 'AGUA VERMELHA') return '7275';
+  return cod || '0';
+}
