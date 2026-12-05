@@ -540,7 +540,7 @@
 
     /* Quadro de Horário das Chuvas no Dia */
     .panel-horarios {
-      margin-top: 18px;
+      margin-bottom: 18px;
     }
 
     .horarios-controls {
@@ -876,12 +876,34 @@
       </div>
     </section>
 
-    <!-- Mapa Interativo abaixo dos gráficos -->
+    <!-- Quadro de Horário das Chuvas no Dia (acima do mapa) -->
+    <section class="panel panel-horarios" aria-label="Horário das chuvas no dia">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Horário das Chuvas no Dia</h2>
+          <p id="subtituloHorarios" class="panel-subtitle">Horário de Brasília (UTC-3) • Fonte: CEMADEN</p>
+        </div>
+
+        <div class="horarios-controls">
+          <div id="botoesDiasHorarios" class="dias-pills" role="group" aria-label="Selecionar dia"></div>
+          <button id="btnAlternarTodasHoras" class="btn-dia" type="button" hidden>
+            Mostrar todas as 24h
+          </button>
+        </div>
+      </div>
+
+      <div id="statusHorarios" class="horarios-vazio">Carregando horários de chuva...</div>
+      <div id="resumoHorarios" class="horarios-resumo" hidden></div>
+      <div id="gradeHoras24" class="grade-24h" hidden></div>
+      <div id="wrapTabelaHorarios" class="tabela-horarios-wrap" hidden></div>
+    </section>
+
+    <!-- Mapa Interativo no final (com zoom apenas pelos botões + / −) -->
     <section class="panel" aria-label="Mapa de estações CEMADEN">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">Mapa das Estações Pluviométricas</h2>
-          <p class="panel-subtitle">Clique nos marcadores para ver detalhes e gráfico oficial</p>
+          <p class="panel-subtitle">Clique nos marcadores para ver detalhes e gráfico oficial • Use + / − para ajustar o zoom</p>
         </div>
       </div>
 
@@ -909,28 +931,6 @@
           Sem transmissão
         </span>
       </div>
-    </section>
-
-    <!-- Quadro de Horário das Chuvas no Dia -->
-    <section class="panel panel-horarios" aria-label="Horário das chuvas no dia">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Horário das Chuvas no Dia</h2>
-          <p id="subtituloHorarios" class="panel-subtitle">Horário de Brasília (UTC-3) • Fonte: CEMADEN</p>
-        </div>
-
-        <div class="horarios-controls">
-          <div id="botoesDiasHorarios" class="dias-pills" role="group" aria-label="Selecionar dia"></div>
-          <button id="btnAlternarTodasHoras" class="btn-dia" type="button" hidden>
-            Mostrar todas as 24h
-          </button>
-        </div>
-      </div>
-
-      <div id="statusHorarios" class="horarios-vazio">Carregando horários de chuva...</div>
-      <div id="resumoHorarios" class="horarios-resumo" hidden></div>
-      <div id="gradeHoras24" class="grade-24h" hidden></div>
-      <div id="wrapTabelaHorarios" class="tabela-horarios-wrap" hidden></div>
     </section>
 
     <footer class="footer">
@@ -1073,7 +1073,7 @@
       }
 
       function inicializarMapa() {
-        mapa = L.map('mapa', { zoomControl: true }).setView(CENTRO_SAO_CARLOS, 12);
+        mapa = L.map('mapa', { zoomControl: true, scrollWheelZoom: false }).setView(CENTRO_SAO_CARLOS, 12);
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 19,
