@@ -31,7 +31,8 @@ const CONFIG = {
   ABA_HISTORICO: 'Historico_Diario',
   ABA_ULTIMA_COLETA: 'Ultima_Coleta',
   HORA_GATILHO_DIARIO: 23,
-  DIAS_PADRAO_DASHBOARD: 30
+  DIAS_PADRAO_DASHBOARD: 30,
+  IDADE_MAXIMA_COLETA_MINUTOS: 15
 };
 
 /**
@@ -724,17 +725,25 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
   const estrutura = garantirEstruturaPlanilha_();
   garantirHistoricoNovembro2026_(estrutura.abaHistorico);
 
+  const agora = new Date();
   let estacoes = lerRegistrosAba_(estrutura.abaUltima);
   let historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
 
-  // Na primeira abertura (Ultima_Coleta ainda vazia), dispara coleta automática do CEMADEN
-  if (estacoes.length === 0) {
-    coletarDadosCemaden();
-    estacoes = lerRegistrosAba_(estrutura.abaUltima);
-    historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+  // Na primeira abertura ou quando a última coleta estiver defasada (> 15 min / dia anterior),
+  // dispara coleta automática em tempo real no CEMADEN
+  if (estacoes.length === 0 || coletaEstaDesatualizada_(estacoes, agora)) {
+    try {
+      coletarDadosCemaden();
+      estacoes = lerRegistrosAba_(estrutura.abaUltima);
+      historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+    } catch (erroAutoColeta) {
+      Logger.log('Aviso na coleta automática do dashboard: ' + erroAutoColeta.message);
+      if (estacoes.length === 0) {
+        throw erroAutoColeta;
+      }
+    }
   }
 
-  const agora = new Date();
   const mapaInativas = construirMapaInativas_(estacoes, agora);
 
   // Ordena estações: ativas primeiro, depois maior acumulado 24h e nome
@@ -1458,6 +1467,44 @@ function estacaoEstaInativa_(dataHoraMedicao, agoraDate) {
 
   const LIMITE_48H_MS = 48 * 60 * 60 * 1000;
   return (agoraUtcMs - medicaoUtcMs) > LIMITE_48H_MS;
+}
+
+/**
+ * Retorna true se Ultima_Coleta estiver vazia, pertencer a um dia anterior
+ * ou tiver mais minutos do que CONFIG.IDADE_MAXIMA_COLETA_MINUTOS.
+ */
+function coletaEstaDesatualizada_(estacoes, agoraDate) {
+  if (!Array.isArray(estacoes) || estacoes.length === 0) {
+    return true;
+  }
+
+  const agora = agoraDate || new Date();
+  const hojeIso = Utilities.formatDate(agora, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+
+  let refEst = null;
+  for (let i = 0; i < estacoes.length; i++) {
+    if (estacoes[i] && (estacoes[i].timestampColeta || estacoes[i].dataColeta)) {
+      refEst = estacoes[i];
+      break;
+    }
+  }
+
+  if (!refEst || refEst.dataColeta !== hojeIso) {
+    return true;
+  }
+
+  const ts = String(refEst.timestampColeta || '').trim();
+  if (!ts) {
+    return true;
+  }
+
+  const coletaMs = Date.parse(ts);
+  if (!isFinite(coletaMs)) {
+    return true;
+  }
+
+  const limiteMs = CONFIG.IDADE_MAXIMA_COLETA_MINUTOS * 60 * 1000;
+  return (agora.getTime() - coletaMs) > limiteMs;
 }
 
 /**
