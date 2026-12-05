@@ -832,7 +832,7 @@
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Histórico Diário: Máxima vs. Média</h2>
-            <p id="subtituloHistorico" class="panel-subtitle">Últimos 30 dias coletados</p>
+            <p id="subtituloHistorico" class="panel-subtitle">Últimos 30 dias (00h–23h59 Brasília)</p>
           </div>
         </div>
         <div class="chart-box">
@@ -846,7 +846,7 @@
       <div class="panel-header">
         <div>
           <h2 class="panel-title">Chuva Diária por Estação e Média (mm)</h2>
-          <p id="subtituloMensal" class="panel-subtitle">Últimos 30 dias por estação e média das estações</p>
+          <p id="subtituloMensal" class="panel-subtitle">Últimos 30 dias (soma diária 00h–23h59 Brasília)</p>
         </div>
 
         <div class="mensal-controls">
@@ -1254,7 +1254,7 @@
 
         el.textoUltimaAtualizacao.textContent = 'Última atualização: ' + formatarTimestamp(dados.ultimaAtualizacao);
         el.textoFonte.textContent = 'Fonte: ' + (dados.fonte || 'CEMADEN');
-        el.subtituloHistorico.textContent = 'Últimos ' + (dados.diasHistorico || 30) + ' dias coletados';
+        el.subtituloHistorico.textContent = 'Últimos ' + (dados.diasHistorico || 30) + ' dias (00h–23h59 Brasília)';
 
         const ativas = kpis.estacoesAtivas !== undefined ? kpis.estacoesAtivas : estacoes.length;
         const inativas = kpis.estacoesInativas !== undefined ? kpis.estacoesInativas : 0;
@@ -1528,7 +1528,7 @@
 
         const tituloPeriodo = dadosMensais.rotuloPeriodo || dadosMensais.rotuloMes;
         el.subtituloMensal.textContent = tituloPeriodo
-          ? (tituloPeriodo + ' — Clique nas estações abaixo para selecionar ou ocultar')
+          ? (tituloPeriodo + ' (soma diária 00h–23h59 Brasília) — Clique nas estações abaixo para selecionar ou ocultar')
           : 'Sem dados disponíveis no período';
 
         popularSeletorMeses(dadosMensais.mesesDisponiveis, dadosMensais.mesSelecionado || '');

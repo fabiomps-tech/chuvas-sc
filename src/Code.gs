@@ -27,7 +27,7 @@ const CONFIG = {
   URL_PED_CEMADEN: 'https://sws.cemaden.gov.br/PED/rest/pcds-acum/acumulados-recentes?codibge=3548906',
   URL_GRAFICO_BASE: 'https://resources.cemaden.gov.br/graficos/interativo/grafico_CEMADEN.php?idpcd=',
   URL_HORARIO_CEMADEN_BASE: 'https://mapservices.cemaden.gov.br/MapaInterativoWS/resources/horario/',
-  JANELA_HORAS_CEMADEN: 72,
+  JANELA_HORAS_CEMADEN: 120,
   ABA_HISTORICO: 'Historico_Diario',
   ABA_ULTIMA_COLETA: 'Ultima_Coleta',
   HORA_GATILHO_DIARIO: 23,
@@ -228,7 +228,33 @@ function coletarDadosCemaden() {
     });
 
     atualizarUltimaColeta_(estrutura.abaUltima, registrosNormalizados);
-    atualizarHistoricoDiario_(estrutura.abaHistorico, dataIso, registrosNormalizados);
+
+    construirMapaInativas_(registrosNormalizados, agora);
+    const estacoesAtivas = registrosNormalizados.filter(function (e) {
+      return !e.inativa && e.id;
+    });
+
+    let historicoSincronizadoPorHorario = false;
+    try {
+      const resHorarios = buscarSeriesHorariasCemaden_(estacoesAtivas);
+      if (resHorarios.totalSucesso > 0) {
+        sincronizarHistoricoPorHorario_(
+          estrutura.abaHistorico,
+          registrosNormalizados,
+          resHorarios.porDiaHoraEstacao,
+          agora
+        );
+        historicoSincronizadoPorHorario = true;
+      }
+    } catch (erroHorario) {
+      Logger.log('Aviso ao sincronizar histórico por horário: ' + erroHorario.message);
+    }
+
+    if (!historicoSincronizadoPorHorario) {
+      const baseFallbackHistorico = estacoesAtivas.length > 0 ? estacoesAtivas : registrosNormalizados;
+      atualizarHistoricoDiario_(estrutura.abaHistorico, dataIso, baseFallbackHistorico);
+    }
+
     SpreadsheetApp.flush();
 
     return {
@@ -722,8 +748,39 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
     return a.nome.localeCompare(b.nome, 'pt-BR');
   });
 
-  // Cálculo dos KPIs considerando apenas estações ativas (com fallback se todas inativas)
   const estacoesAtivasLista = estacoes.filter(function (e) { return !e.inativa; });
+
+  if (precisaSincronizarHistoricoHorario_(historicoCompleto, agora)) {
+    const lockSync = LockService.getScriptLock();
+    let bloqueioSync = false;
+    try {
+      bloqueioSync = lockSync.tryLock(15000);
+      if (bloqueioSync) {
+        const alvosSync = estacoesAtivasLista.filter(function (e) { return Boolean(e.id); });
+        const resHorarios = buscarSeriesHorariasCemaden_(alvosSync);
+        if (resHorarios.totalSucesso > 0) {
+          const resSync = sincronizarHistoricoPorHorario_(
+            estrutura.abaHistorico,
+            estacoes,
+            resHorarios.porDiaHoraEstacao,
+            agora
+          );
+          if (resSync.sincronizado) {
+            SpreadsheetApp.flush();
+            historicoCompleto = lerRegistrosAba_(estrutura.abaHistorico);
+          }
+        }
+      }
+    } catch (erroSyncDashboard) {
+      Logger.log('Aviso na sincronização automática do histórico: ' + erroSyncDashboard.message);
+    } finally {
+      if (bloqueioSync) {
+        lockSync.releaseLock();
+      }
+    }
+  }
+
+  // Cálculo dos KPIs considerando apenas estações ativas (com fallback se todas inativas)
   const baseCalculo = estacoesAtivasLista.length > 0 ? estacoesAtivasLista : estacoes;
 
   let soma24h = 0;
@@ -759,6 +816,10 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
   for (let i = 0; i < historicoCompleto.length; i++) {
     const reg = historicoCompleto[i];
     if (!reg.dataColeta) {
+      continue;
+    }
+    const nomeEstCanon = normalizarNomeEstacaoCanonico_(reg.nome);
+    if (mapaInativas[nomeEstCanon] && Number(reg.acumulado24h) === 0) {
       continue;
     }
     if (!mapaPorDia[reg.dataColeta]) {
@@ -1678,9 +1739,10 @@ function resolverIdPorCodigoCemaden_(codEstacao, nomeEstacao) {
  * ============================================================================ */
 
 /**
- * Busca os acumulados horários das estações ativas de São Carlos nas últimas 72h
- * no endpoint horário do CEMADEN, converte de UTC para America/Sao_Paulo (UTC-3)
- * e retorna a grade das 24 horas do dia selecionado + resumo do dia.
+ * Busca os acumulados horários das estações ativas de São Carlos nas últimas 120h
+ * no endpoint horário do CEMADEN, converte de UTC para America/Sao_Paulo (UTC-3),
+ * sincroniza os totais diários (00:00–23:59) em Historico_Diario e retorna a grade
+ * das 24 horas do dia selecionado + resumo do dia.
  *
  * @param {string} dataIsoOpcional Data no formato 'yyyy-MM-dd' (opcional).
  * @return {Object} Grade horária de 24h e dias disponíveis.
@@ -1701,62 +1763,332 @@ function obterHorariosChuvaDia(dataIsoOpcional) {
     return !est.inativa && est.id;
   });
 
-  const alvos = estacoesAtivas.length > 0
-    ? estacoesAtivas
+  const resHorarios = buscarSeriesHorariasCemaden_(estacoesAtivas);
+  if (resHorarios.totalSucesso === 0) {
+    throw new Error('Falha ao consultar os horários de chuva no CEMADEN. Tente novamente em alguns instantes.');
+  }
+
+  // Mantém Historico_Diario sincronizado com os totais reais 00h–23h59 de Brasília
+  const lockSync = LockService.getScriptLock();
+  let bloqueioObtido = false;
+  try {
+    bloqueioObtido = lockSync.tryLock(5000);
+    if (bloqueioObtido) {
+      const resSync = sincronizarHistoricoPorHorario_(
+        estrutura.abaHistorico,
+        estacoesUltima,
+        resHorarios.porDiaHoraEstacao,
+        agora
+      );
+      if (resSync.sincronizado) {
+        SpreadsheetApp.flush();
+      }
+    }
+  } catch (erroSyncHorario) {
+    Logger.log('Aviso ao sincronizar histórico em obterHorariosChuvaDia: ' + erroSyncHorario.message);
+  } finally {
+    if (bloqueioObtido) {
+      lockSync.releaseLock();
+    }
+  }
+
+  return montarPayloadHorariosDia_(
+    resHorarios.porDiaHoraEstacao,
+    resHorarios.estacoesLista,
+    dataIsoOpcional,
+    agora
+  );
+}
+
+/**
+ * Consulta o endpoint horário do CEMADEN em paralelo para as estações alvo,
+ * com até 2 tentativas (retry automático apenas para estações que falharem).
+ *
+ * @param {Array<Object>} estacoesAlvo Lista de estações ativas com `id` e `nome`.
+ * @return {{ porDiaHoraEstacao: Object, estacoesLista: Array<string>, totalSucesso: number }}
+ */
+function buscarSeriesHorariasCemaden_(estacoesAlvo) {
+  const alvosBase = Array.isArray(estacoesAlvo) && estacoesAlvo.length > 0
+    ? estacoesAlvo.filter(function (e) { return e && e.id; })
+    : [];
+
+  const alvos = alvosBase.length > 0
+    ? alvosBase
     : [
         { id: '7274', nome: 'Cidade Jardim' },
         { id: '7273', nome: 'Jardim São Paulo' }
       ];
 
-  const requisicoes = alvos.map(function (est) {
-    return {
-      url: CONFIG.URL_HORARIO_CEMADEN_BASE + encodeURIComponent(String(est.id)) + '/' + CONFIG.JANELA_HORAS_CEMADEN,
-      method: 'get',
-      muteHttpExceptions: true,
-      headers: { Accept: 'application/json' }
-    };
-  });
-
-  let respostas;
-  try {
-    respostas = UrlFetchApp.fetchAll(requisicoes);
-  } catch (erroRede) {
-    throw new Error('Falha ao consultar os horários de chuva no CEMADEN: ' + erroRede.message);
-  }
-
   const porDiaHoraEstacao = {};
   const estacoesConsultadasMapa = {};
+  let totalSucesso = 0;
 
-  for (let i = 0; i < respostas.length; i++) {
-    const resp = respostas[i];
-    const alvo = alvos[i];
+  let pendentes = alvos.map(function (alvo) {
     const nomeEst = normalizarNomeEstacaoCanonico_(alvo.nome || ('Estação ' + alvo.id));
     estacoesConsultadasMapa[nomeEst] = true;
+    return { id: String(alvo.id), nome: nomeEst };
+  });
 
-    if (!resp || resp.getResponseCode() < 200 || resp.getResponseCode() >= 300) {
-      continue;
+  const MAX_TENTATIVAS = 2;
+  for (let tentativa = 0; tentativa < MAX_TENTATIVAS && pendentes.length > 0; tentativa++) {
+    if (tentativa > 0) {
+      Utilities.sleep(800);
     }
 
-    const texto = resp.getContentText('UTF-8') || '';
-    if (!texto.trim()) {
-      continue;
-    }
+    const requisicoes = pendentes.map(function (item) {
+      return {
+        url: CONFIG.URL_HORARIO_CEMADEN_BASE + encodeURIComponent(item.id) + '/' + CONFIG.JANELA_HORAS_CEMADEN,
+        method: 'get',
+        muteHttpExceptions: true,
+        headers: { Accept: 'application/json' }
+      };
+    });
 
-    let payload;
+    let respostas = null;
     try {
-      payload = JSON.parse(texto);
-    } catch (_erroJson) {
+      respostas = UrlFetchApp.fetchAll(requisicoes);
+    } catch (erroRede) {
+      Logger.log('Tentativa ' + (tentativa + 1) + ' fetchAll falhou: ' + erroRede.message);
       continue;
     }
 
-    incorporarSerieHorariaCemaden_(payload, nomeEst, porDiaHoraEstacao);
+    const proximosPendentes = [];
+    for (let i = 0; i < pendentes.length; i++) {
+      const item = pendentes[i];
+      const resp = respostas[i];
+
+      if (!resp || resp.getResponseCode() < 200 || resp.getResponseCode() >= 300) {
+        proximosPendentes.push(item);
+        continue;
+      }
+
+      const texto = resp.getContentText('UTF-8') || '';
+      if (!texto.trim()) {
+        proximosPendentes.push(item);
+        continue;
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(texto);
+      } catch (_erroJson) {
+        proximosPendentes.push(item);
+        continue;
+      }
+
+      incorporarSerieHorariaCemaden_(payload, item.nome, porDiaHoraEstacao);
+      totalSucesso++;
+    }
+
+    pendentes = proximosPendentes;
   }
 
   const estacoesLista = Object.keys(estacoesConsultadasMapa).sort(function (a, b) {
     return a.localeCompare(b, 'pt-BR');
   });
 
-  return montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpcional, agora);
+  return {
+    porDiaHoraEstacao: porDiaHoraEstacao,
+    estacoesLista: estacoesLista,
+    totalSucesso: totalSucesso
+  };
+}
+
+/**
+ * Consolida os acumulados horários (00:00–23:59 no fuso de Brasília) em registros
+ * diários e atualiza Historico_Diario somente para dias completos + dia atual,
+ * preservando intacto o dia de borda parcial da janela de 120h.
+ */
+function sincronizarHistoricoPorHorario_(abaHistorico, estacoesBase, porDiaHoraEstacao, agoraDate) {
+  const agora = agoraDate || new Date();
+  const hojeIso = Utilities.formatDate(agora, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const timestampIso = Utilities.formatDate(agora, CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+
+  const metaPorNome = {};
+  const listaBase = Array.isArray(estacoesBase) ? estacoesBase : [];
+  for (let i = 0; i < listaBase.length; i++) {
+    const est = listaBase[i];
+    const nomeCanon = normalizarNomeEstacaoCanonico_(est.nome);
+    if (!nomeCanon) {
+      continue;
+    }
+    metaPorNome[nomeCanon] = {
+      id: est.id || resolverIdPorCodigoCemaden_('', nomeCanon),
+      nome: nomeCanon,
+      latitude: converterCoordenada_(est.latitude),
+      longitude: converterCoordenada_(est.longitude)
+    };
+  }
+
+  const datasOrdenadas = Object.keys(porDiaHoraEstacao || {}).sort();
+  const datasSubstituir = {};
+  const novosRegistros = [];
+
+  for (let d = 0; d < datasOrdenadas.length; d++) {
+    const dataIso = datasOrdenadas[d];
+    const mapaHoras = porDiaHoraEstacao[dataIso] || {};
+    const horasPresentes = Object.keys(mapaHoras).sort();
+
+    // Protege contra sobrescrita do dia inicial da janela quando ainda incompleto (< 24h)
+    if (dataIso < hojeIso && horasPresentes.length < 24) {
+      continue;
+    }
+
+    const porEstacaoDia = {};
+    for (let h = 0; h < horasPresentes.length; h++) {
+      const hr = horasPresentes[h];
+      const leiturasHora = mapaHoras[hr] || {};
+      const estacoesHora = Object.keys(leiturasHora);
+
+      for (let e = 0; e < estacoesHora.length; e++) {
+        const nomeEst = estacoesHora[e];
+        if (!porEstacaoDia[nomeEst]) {
+          porEstacaoDia[nomeEst] = { soma: 0, ultimaHora: hr };
+        }
+        porEstacaoDia[nomeEst].soma += Number(leiturasHora[nomeEst]) || 0;
+        if (hr > porEstacaoDia[nomeEst].ultimaHora) {
+          porEstacaoDia[nomeEst].ultimaHora = hr;
+        }
+      }
+    }
+
+    const nomesEstacoesDia = Object.keys(porEstacaoDia).sort(function (a, b) {
+      return a.localeCompare(b, 'pt-BR');
+    });
+
+    if (nomesEstacoesDia.length === 0) {
+      continue;
+    }
+
+    datasSubstituir[dataIso] = true;
+    const partes = dataIso.split('-');
+
+    for (let k = 0; k < nomesEstacoesDia.length; k++) {
+      const nomeEst = nomesEstacoesDia[k];
+      const infoDia = porEstacaoDia[nomeEst];
+      const meta = metaPorNome[nomeEst] || {};
+      const coordFallback = COORDENADAS_FALLBACK_SAO_CARLOS.porNome[normalizarTextoComparacao_(nomeEst)] || CENTRO_SAO_CARLOS;
+      const lat = meta.latitude !== null && meta.latitude !== undefined ? meta.latitude : coordFallback.lat;
+      const lon = meta.longitude !== null && meta.longitude !== undefined ? meta.longitude : coordFallback.lon;
+      const idEst = meta.id || resolverIdPorCodigoCemaden_('', nomeEst);
+      const medicaoBr = partes[2] + '/' + partes[1] + '/' + partes[0].slice(2) + ' ' + infoDia.ultimaHora + ':59';
+
+      novosRegistros.push({
+        dataColeta: dataIso,
+        timestampColeta: timestampIso,
+        id: idEst,
+        nome: nomeEst,
+        municipio: CONFIG.MUNICIPIO_ALVO,
+        uf: CONFIG.UF_ALVO,
+        codIbge: CONFIG.COD_IBGE_SAO_CARLOS,
+        latitude: lat,
+        longitude: lon,
+        acumulado24h: Number(infoDia.soma.toFixed(2)),
+        dataHoraMedicao: medicaoBr,
+        fonte: 'CEMADEN_HORARIO_DIARIO'
+      });
+    }
+  }
+
+  if (novosRegistros.length === 0) {
+    return { sincronizado: false, semAlteracoes: true, datasAtualizadas: [] };
+  }
+
+  // Evita reescrita desnecessária quando os valores já estão idênticos na planilha
+  const registrosAtuais = lerRegistrosAba_(abaHistorico).filter(function (reg) {
+    return Boolean(datasSubstituir[reg.dataColeta]);
+  });
+
+  if (registrosAtuais.length === novosRegistros.length) {
+    const assinatura = function (r) {
+      return [
+        r.dataColeta,
+        normalizarNomeEstacaoCanonico_(r.nome),
+        Number(r.acumulado24h).toFixed(2),
+        r.fonte === 'CEMADEN_HORARIO_DIARIO' ? '1' : '0'
+      ].join('||');
+    };
+    const mapaExistentes = {};
+    for (let i = 0; i < registrosAtuais.length; i++) {
+      const chave = assinatura(registrosAtuais[i]);
+      mapaExistentes[chave] = (mapaExistentes[chave] || 0) + 1;
+    }
+
+    let identicos = true;
+    for (let j = 0; j < novosRegistros.length; j++) {
+      const chaveNova = assinatura(novosRegistros[j]);
+      if (!mapaExistentes[chaveNova]) {
+        identicos = false;
+        break;
+      }
+      mapaExistentes[chaveNova] -= 1;
+    }
+
+    if (identicos) {
+      return { sincronizado: false, semAlteracoes: true, datasAtualizadas: [] };
+    }
+  }
+
+  mesclarRegistrosHistorico_(abaHistorico, datasSubstituir, novosRegistros);
+  return {
+    sincronizado: true,
+    semAlteracoes: false,
+    datasAtualizadas: Object.keys(datasSubstituir).sort(),
+    totalRegistros: novosRegistros.length
+  };
+}
+
+/**
+ * Verifica se há registros recentes com fonte legada (acc24hr móvel) ou ausência
+ * de registros nos últimos dias que exijam ressincronização automática pela API horária.
+ */
+function precisaSincronizarHistoricoHorario_(historicoCompleto, agoraDate) {
+  const agora = agoraDate || new Date();
+  const datasEsperadas = {};
+  let limiteRecenteIso = '';
+
+  for (let d = 0; d < 4; d++) {
+    const dt = new Date(agora.getTime() - d * 24 * 60 * 60 * 1000);
+    const iso = Utilities.formatDate(dt, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    datasEsperadas[iso] = false;
+    limiteRecenteIso = iso;
+  }
+
+  const limite5DiasIso = Utilities.formatDate(
+    new Date(agora.getTime() - 4 * 24 * 60 * 60 * 1000),
+    CONFIG.TIMEZONE,
+    'yyyy-MM-dd'
+  );
+  if (!limiteRecenteIso || limite5DiasIso < limiteRecenteIso) {
+    limiteRecenteIso = limite5DiasIso;
+  }
+
+  for (let i = 0; i < historicoCompleto.length; i++) {
+    const reg = historicoCompleto[i];
+    if (!reg.dataColeta) {
+      continue;
+    }
+    if (datasEsperadas[reg.dataColeta] !== undefined) {
+      datasEsperadas[reg.dataColeta] = true;
+    }
+    if (reg.dataColeta >= limiteRecenteIso) {
+      const fonte = String(reg.fonte || '');
+      const ehHorario = fonte.indexOf('CEMADEN_HORARIO_DIARIO') === 0;
+      const ehCsv = fonte === 'CEMADEN_CSV_IMPORTADO';
+      if (!ehHorario && !ehCsv) {
+        return true;
+      }
+    }
+  }
+
+  const chavesEsperadas = Object.keys(datasEsperadas);
+  for (let k = 0; k < chavesEsperadas.length; k++) {
+    if (!datasEsperadas[chavesEsperadas[k]]) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -1820,9 +2152,19 @@ function montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpci
   const ontemDate = new Date(agoraDate.getTime() - 24 * 60 * 60 * 1000);
   const ontemIso = Utilities.formatDate(ontemDate, CONFIG.TIMEZONE, 'yyyy-MM-dd');
 
-  const datasOrdenadasDesc = Object.keys(porDiaHoraEstacao).sort().reverse();
+  const datasBrutasDesc = Object.keys(porDiaHoraEstacao).sort().reverse();
+  const datasOrdenadasDesc = datasBrutasDesc.filter(function (dataIso) {
+    if (dataIso >= hojeIso) {
+      return true;
+    }
+    const horasDia = Object.keys(porDiaHoraEstacao[dataIso] || {}).length;
+    return horasDia >= 24;
+  });
 
-  if (datasOrdenadasDesc.length === 0) {
+  const pedido = String(dataIsoOpcional || '').trim();
+  const datasParaCalculo = datasOrdenadasDesc.length > 0 ? datasOrdenadasDesc : datasBrutasDesc;
+
+  if (datasParaCalculo.length === 0) {
     return {
       sucesso: true,
       dataSelecionada: hojeIso,
@@ -1842,7 +2184,7 @@ function montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpci
     };
   }
 
-  const diasDisponiveis = datasOrdenadasDesc.map(function (dataIso) {
+  const diasDisponiveis = datasParaCalculo.map(function (dataIso) {
     const mapaHoras = porDiaHoraEstacao[dataIso] || {};
     let horasComChuva = 0;
     let maiorAcumuladoDia = 0;
@@ -1879,14 +2221,13 @@ function montarPayloadHorariosDia_(porDiaHoraEstacao, estacoesLista, dataIsoOpci
     };
   });
 
-  const pedido = String(dataIsoOpcional || '').trim();
   let dataSelecionada = '';
-  if (pedido && porDiaHoraEstacao[pedido]) {
+  if (pedido && porDiaHoraEstacao[pedido] && (pedido >= hojeIso || Object.keys(porDiaHoraEstacao[pedido]).length >= 24)) {
     dataSelecionada = pedido;
   } else if (porDiaHoraEstacao[hojeIso]) {
     dataSelecionada = hojeIso;
   } else {
-    dataSelecionada = datasOrdenadasDesc[0];
+    dataSelecionada = datasParaCalculo[0];
   }
 
   const mapaDia = porDiaHoraEstacao[dataSelecionada] || {};
