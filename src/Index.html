@@ -1133,6 +1133,37 @@
       <div id="wrapTabelaHorarios" class="tabela-horarios-wrap" hidden></div>
     </section>
 
+    <!-- Avisos meteorológicos do INMET (depois dos horários, antes do radar/satélite) -->
+    <section class="panel panel-avisos" aria-label="Avisos meteorológicos do INMET">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Mapa de Risco — Avisos do INMET</h2>
+          <p id="subtituloAvisos" class="panel-subtitle">Fonte: INMET (alertas2.inmet.gov.br) • Atualização automática a cada 15 min</p>
+        </div>
+        <div class="horarios-controls">
+          <div id="botoesDiasAvisos" class="dias-pills" role="group" aria-label="Selecionar dia dos avisos"></div>
+        </div>
+      </div>
+
+      <div class="avisos-grid">
+        <div>
+          <div id="mapaAvisos" aria-label="Mapa com as áreas de aviso do INMET"></div>
+        </div>
+        <div>
+          <div id="listaAvisos" class="avisos-lista">
+            <div class="avisos-vazio">Carregando avisos do INMET...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="avisos-legenda" aria-label="Legenda dos níveis de aviso">
+        <span><i style="background:#FFFE00"></i>Perigo potencial</span>
+        <span><i style="background:#F96602"></i>Perigo</span>
+        <span><i style="background:#E10600"></i>Grande perigo</span>
+        <span>Clique numa área do mapa para ver o aviso • <a class="popup-link" href="https://alertas2.inmet.gov.br" target="_blank" rel="noopener">Abrir no INMET ↗</a></span>
+      </div>
+    </section>
+
     <!-- Radar e satélite (entre o quadro de horários e o mapa) -->
     <section class="panel panel-radar-sat" aria-label="Radar meteorológico e imagem de satélite">
       <div class="panel-header">
@@ -1175,37 +1206,6 @@
             </span>
           </div>
         </article>
-      </div>
-    </section>
-
-    <!-- Avisos meteorológicos do INMET (depois do radar/satélite, antes do mapa) -->
-    <section class="panel panel-avisos" aria-label="Avisos meteorológicos do INMET">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Mapa de Risco — Avisos do INMET</h2>
-          <p id="subtituloAvisos" class="panel-subtitle">Fonte: INMET (alertas2.inmet.gov.br) • Atualização automática a cada 15 min</p>
-        </div>
-        <div class="horarios-controls">
-          <div id="botoesDiasAvisos" class="dias-pills" role="group" aria-label="Selecionar dia dos avisos"></div>
-        </div>
-      </div>
-
-      <div class="avisos-grid">
-        <div>
-          <div id="mapaAvisos" aria-label="Mapa com as áreas de aviso do INMET"></div>
-        </div>
-        <div>
-          <div id="listaAvisos" class="avisos-lista">
-            <div class="avisos-vazio">Carregando avisos do INMET...</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="avisos-legenda" aria-label="Legenda dos níveis de aviso">
-        <span><i style="background:#FFFE00"></i>Perigo potencial</span>
-        <span><i style="background:#F96602"></i>Perigo</span>
-        <span><i style="background:#E10600"></i>Grande perigo</span>
-        <span>Clique numa área do mapa para ver o aviso • <a class="popup-link" href="https://alertas2.inmet.gov.br" target="_blank" rel="noopener">Abrir no INMET ↗</a></span>
       </div>
     </section>
 
