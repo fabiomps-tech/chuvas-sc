@@ -538,6 +538,241 @@
       color: var(--text-muted);
     }
 
+    /* Radar (RainViewer) e Satélite (GOES-19 / NOAA) */
+    .panel-radar-sat {
+      margin-bottom: 18px;
+    }
+
+    .radar-sat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .radar-sat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .radar-sat-card-topo {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .radar-sat-card h3 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    #mapaRadar {
+      width: 100%;
+      height: 360px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: #0f172a;
+      z-index: 1;
+    }
+
+    .radar-controles {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .radar-controles input[type="range"] {
+      flex: 1 1 140px;
+      accent-color: var(--accent-blue);
+    }
+
+    .radar-hora {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--accent-blue);
+      min-width: 92px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .satelite-quadro {
+      background: #020617;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .satelite-quadro img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .radar-sat-msg {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .radar-sat-rodape {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .radar-sat-rodape a {
+      color: var(--accent-blue);
+      text-decoration: none;
+    }
+
+    .radar-sat-rodape a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 960px) {
+      .radar-sat-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Avisos meteorológicos INMET */
+    .panel-avisos {
+      margin-bottom: 18px;
+    }
+
+    .avisos-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      gap: 14px;
+    }
+
+    #mapaAvisos {
+      width: 100%;
+      height: 400px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: #0f172a;
+      z-index: 1;
+    }
+
+    .avisos-lista {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 400px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .aviso-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-left: 5px solid var(--cor-aviso, #64748b);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+    }
+
+    .aviso-topo {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .aviso-titulo {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+    }
+
+    .aviso-selo {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: #0b1120;
+      background: var(--cor-aviso, #64748b);
+    }
+
+    .aviso-periodo {
+      color: var(--text-secondary);
+    }
+
+    .aviso-card details summary {
+      cursor: pointer;
+      color: var(--accent-blue);
+      font-size: 0.78rem;
+    }
+
+    .aviso-card ul {
+      margin: 6px 0 0 18px;
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .avisos-vazio {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+
+    .avisos-legenda {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .avisos-legenda span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .avisos-legenda i {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    @media (max-width: 960px) {
+      .avisos-grid {
+        grid-template-columns: 1fr;
+      }
+      .avisos-lista {
+        max-height: none;
+      }
+    }
+
     /* Quadro de Horário das Chuvas no Dia */
     .panel-horarios {
       margin-bottom: 18px;
@@ -898,6 +1133,82 @@
       <div id="wrapTabelaHorarios" class="tabela-horarios-wrap" hidden></div>
     </section>
 
+    <!-- Radar e satélite (entre o quadro de horários e o mapa) -->
+    <section class="panel panel-radar-sat" aria-label="Radar meteorológico e imagem de satélite">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Radar e Satélite</h2>
+          <p id="subtituloRadarSat" class="panel-subtitle">Radar: RainViewer • Satélite: GOES-19 (NOAA/NESDIS) • Atualização automática a cada 5 min</p>
+        </div>
+        <button id="btnAtualizarRadarSat" class="btn-dia" type="button">Atualizar</button>
+      </div>
+
+      <div class="radar-sat-grid">
+        <article class="radar-sat-card">
+          <div class="radar-sat-card-topo">
+            <h3>Radar meteorológico — últimas 2 horas</h3>
+          </div>
+          <div id="mapaRadar" aria-label="Mapa com a chuva detectada por radar"></div>
+          <div class="radar-controles">
+            <button id="btnRadarPlay" class="btn-dia" type="button" aria-label="Animar radar">▶ Animar</button>
+            <input id="sliderRadar" type="range" min="0" max="0" value="0" step="1" aria-label="Escolher horário do radar" />
+            <span id="horaRadar" class="radar-hora">--:--</span>
+          </div>
+          <div class="radar-sat-rodape">
+            <span id="statusRadar">Carregando radar...</span>
+            <span>Weather data by <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a></span>
+          </div>
+        </article>
+
+        <article class="radar-sat-card">
+          <div class="radar-sat-card-topo">
+            <h3>Satélite GOES-19 — infravermelho (canal 13)</h3>
+          </div>
+          <div id="quadroSatelite" class="satelite-quadro">
+            <p class="radar-sat-msg">Carregando imagem de satélite...</p>
+          </div>
+          <div class="radar-sat-rodape">
+            <span>Sul da América do Sul • nuvens frias (topos altos) em cores fortes</span>
+            <span>
+              <a href="https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/13/GOES19-SSA-13-900x540.gif" target="_blank" rel="noopener">Animação ↗</a>
+              • <a href="https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G19&amp;sector=ssa" target="_blank" rel="noopener">NOAA/NESDIS/STAR</a>
+            </span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Avisos meteorológicos do INMET (depois do radar/satélite, antes do mapa) -->
+    <section class="panel panel-avisos" aria-label="Avisos meteorológicos do INMET">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Mapa de Risco — Avisos do INMET</h2>
+          <p id="subtituloAvisos" class="panel-subtitle">Fonte: INMET (alertas2.inmet.gov.br) • Atualização automática a cada 15 min</p>
+        </div>
+        <div class="horarios-controls">
+          <div id="botoesDiasAvisos" class="dias-pills" role="group" aria-label="Selecionar dia dos avisos"></div>
+        </div>
+      </div>
+
+      <div class="avisos-grid">
+        <div>
+          <div id="mapaAvisos" aria-label="Mapa com as áreas de aviso do INMET"></div>
+        </div>
+        <div>
+          <div id="listaAvisos" class="avisos-lista">
+            <div class="avisos-vazio">Carregando avisos do INMET...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="avisos-legenda" aria-label="Legenda dos níveis de aviso">
+        <span><i style="background:#FFFE00"></i>Perigo potencial</span>
+        <span><i style="background:#F96602"></i>Perigo</span>
+        <span><i style="background:#E10600"></i>Grande perigo</span>
+        <span>Clique numa área do mapa para ver o aviso • <a class="popup-link" href="https://alertas2.inmet.gov.br" target="_blank" rel="noopener">Abrir no INMET ↗</a></span>
+      </div>
+    </section>
+
     <!-- Mapa Interativo no final (com zoom apenas pelos botões + / −) -->
     <section class="panel" aria-label="Mapa de estações CEMADEN">
       <div class="panel-header">
@@ -1003,6 +1314,8 @@
 
       function iniciarAplicacao() {
         inicializarMapa();
+        inicializarRadarSatelite();
+        inicializarAvisosInmet();
         registrarEventos();
         carregarDashboard();
       }
@@ -1081,6 +1394,388 @@
         }).addTo(mapa);
 
         camadaMarcadores = L.layerGroup().addTo(mapa);
+      }
+
+      /* =====================================================================
+       * RADAR (RainViewer) E SATÉLITE (GOES-19 / NOAA)
+       * ===================================================================== */
+      const URL_RAINVIEWER = 'https://api.rainviewer.com/public/weather-maps.json';
+      const URL_SATELITE = 'https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/13/1800x1080.jpg';
+      const INTERVALO_RADAR_SAT_MS = 5 * 60 * 1000;
+      const RADAR_ZOOM_MAX_NATIVO = 7;
+
+      let mapaRadar = null;
+      let quadrosRadar = [];
+      let camadasRadar = {};
+      let indiceRadar = -1;
+      let timerAnimacaoRadar = null;
+
+      function inicializarRadarSatelite() {
+        mapaRadar = L.map('mapaRadar', {
+          zoomControl: true,
+          scrollWheelZoom: false,
+          maxZoom: 10,
+          minZoom: 4
+        }).setView(CENTRO_SAO_CARLOS, 7);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapaRadar);
+
+        L.circleMarker(CENTRO_SAO_CARLOS, {
+          radius: 6,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#ef4444',
+          fillOpacity: 1
+        }).bindTooltip('São Carlos', { permanent: true, direction: 'right', offset: [8, 0] })
+          .addTo(mapaRadar);
+
+        document.getElementById('sliderRadar').addEventListener('input', function (ev) {
+          pararAnimacaoRadar();
+          mostrarQuadroRadar(Number(ev.target.value));
+        });
+        document.getElementById('btnRadarPlay').addEventListener('click', function () {
+          if (timerAnimacaoRadar) {
+            pararAnimacaoRadar();
+          } else {
+            iniciarAnimacaoRadar();
+          }
+        });
+        document.getElementById('btnAtualizarRadarSat').addEventListener('click', atualizarRadarSatelite);
+
+        atualizarRadarSatelite();
+        setInterval(function () {
+          if (!document.hidden) atualizarRadarSatelite();
+        }, INTERVALO_RADAR_SAT_MS);
+      }
+
+      function atualizarRadarSatelite() {
+        carregarRadar();
+        carregarSatelite();
+      }
+
+      function carregarRadar() {
+        const status = document.getElementById('statusRadar');
+        fetch(URL_RAINVIEWER, { cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (dados) {
+            const passados = (dados && dados.radar && dados.radar.past) || [];
+            if (!passados.length) throw new Error('sem quadros de radar');
+            const estavaAnimando = Boolean(timerAnimacaoRadar);
+            pararAnimacaoRadar();
+
+            Object.keys(camadasRadar).forEach(function (chave) {
+              mapaRadar.removeLayer(camadasRadar[chave]);
+            });
+            camadasRadar = {};
+            quadrosRadar = passados.map(function (q) {
+              return { time: q.time, url: dados.host + q.path + '/256/{z}/{x}/{y}/2/1_1.png' };
+            });
+
+            const slider = document.getElementById('sliderRadar');
+            slider.max = String(quadrosRadar.length - 1);
+            indiceRadar = -1;
+            mostrarQuadroRadar(quadrosRadar.length - 1);
+            // pré-carrega todos os quadros (invisíveis) para a animação ficar suave
+            quadrosRadar.forEach(function (_, i) { obterCamadaRadar(i); });
+            status.textContent = quadrosRadar.length + ' imagens, a cada 10 min';
+            if (estavaAnimando) iniciarAnimacaoRadar();
+          })
+          .catch(function (erro) {
+            status.textContent = 'Radar indisponível no momento (' + (erro && erro.message ? erro.message : 'erro') + ').';
+          });
+      }
+
+      function obterCamadaRadar(indice) {
+        const quadro = quadrosRadar[indice];
+        if (!camadasRadar[quadro.time]) {
+          camadasRadar[quadro.time] = L.tileLayer(quadro.url, {
+            tileSize: 256,
+            opacity: 0,
+            maxNativeZoom: RADAR_ZOOM_MAX_NATIVO,
+            maxZoom: 19,
+            zIndex: quadro.time
+          });
+        }
+        const camada = camadasRadar[quadro.time];
+        if (!mapaRadar.hasLayer(camada)) camada.addTo(mapaRadar);
+        return camada;
+      }
+
+      function mostrarQuadroRadar(indice) {
+        if (!quadrosRadar.length) return;
+        indice = Math.max(0, Math.min(quadrosRadar.length - 1, indice));
+        const proximo = obterCamadaRadar(indice);
+        if (indiceRadar >= 0 && indiceRadar !== indice && quadrosRadar[indiceRadar]) {
+          const anterior = camadasRadar[quadrosRadar[indiceRadar].time];
+          if (anterior) anterior.setOpacity(0);
+        }
+        proximo.setOpacity(0.8);
+        indiceRadar = indice;
+
+        document.getElementById('sliderRadar').value = String(indice);
+        const data = new Date(quadrosRadar[indice].time * 1000);
+        const hora = data.toLocaleTimeString('pt-BR', {
+          hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo'
+        });
+        document.getElementById('horaRadar').textContent =
+          hora + (indice === quadrosRadar.length - 1 ? ' (último)' : '');
+      }
+
+      function iniciarAnimacaoRadar() {
+        if (!quadrosRadar.length) return;
+        document.getElementById('btnRadarPlay').textContent = '❚❚ Pausar';
+        timerAnimacaoRadar = setInterval(function () {
+          const proximo = indiceRadar + 1 >= quadrosRadar.length ? 0 : indiceRadar + 1;
+          const camada = obterCamadaRadar(proximo);
+          if (camada.isLoading && camada.isLoading()) return; // espera o quadro terminar de carregar
+          mostrarQuadroRadar(proximo);
+        }, 700);
+      }
+
+      function pararAnimacaoRadar() {
+        if (timerAnimacaoRadar) clearInterval(timerAnimacaoRadar);
+        timerAnimacaoRadar = null;
+        document.getElementById('btnRadarPlay').textContent = '▶ Animar';
+      }
+
+      function carregarSatelite() {
+        const quadro = document.getElementById('quadroSatelite');
+        const img = new Image();
+        img.alt = 'Imagem de satélite GOES-19, canal 13 infravermelho, sul da América do Sul';
+        img.title = 'Clique para abrir em tamanho maior';
+        img.style.cursor = 'zoom-in';
+        img.onload = function () {
+          quadro.innerHTML = '';
+          quadro.appendChild(img);
+        };
+        img.onerror = function () {
+          if (!quadro.querySelector('img')) {
+            quadro.innerHTML = '<p class="radar-sat-msg">Imagem de satélite indisponível no momento.</p>';
+          }
+        };
+        img.addEventListener('click', function () {
+          window.open(img.src, '_blank', 'noopener');
+        });
+        img.src = URL_SATELITE + '?t=' + Math.floor(Date.now() / INTERVALO_RADAR_SAT_MS);
+      }
+
+      /* =====================================================================
+       * AVISOS METEOROLÓGICOS — INMET (mapa de risco)
+       * ===================================================================== */
+      const URL_AVISOS_INMET = 'https://apiprevmet3.inmet.gov.br/avisos/ativos';
+      const GEOCODE_SAO_CARLOS = '3548906';
+      const INTERVALO_AVISOS_MS = 15 * 60 * 1000;
+
+      let mapaAvisos = null;
+      let camadaAvisos = null;
+      let avisosInmet = [];
+      let diaAvisoSelecionado = '';
+
+      function inicializarAvisosInmet() {
+        mapaAvisos = L.map('mapaAvisos', {
+          zoomControl: true,
+          scrollWheelZoom: false,
+          minZoom: 4,
+          maxZoom: 12
+        }).setView(CENTRO_SAO_CARLOS, 6);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors • Avisos: INMET'
+        }).addTo(mapaAvisos);
+
+        camadaAvisos = L.layerGroup().addTo(mapaAvisos);
+
+        L.circleMarker(CENTRO_SAO_CARLOS, {
+          radius: 6,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#2563eb',
+          fillOpacity: 1,
+          pane: 'markerPane'
+        }).bindTooltip('São Carlos', { permanent: true, direction: 'right', offset: [8, 0] })
+          .addTo(mapaAvisos);
+
+        carregarAvisosInmet();
+        setInterval(function () {
+          if (!document.hidden) carregarAvisosInmet();
+        }, INTERVALO_AVISOS_MS);
+      }
+
+      function carregarAvisosInmet() {
+        fetch(URL_AVISOS_INMET, { cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (dados) {
+            const todos = [].concat((dados && dados.hoje) || [], (dados && dados.futuro) || []);
+            avisosInmet = todos.map(normalizarAvisoInmet).filter(Boolean);
+            const dias = obterDiasAvisos();
+            if (!diaAvisoSelecionado || dias.indexOf(diaAvisoSelecionado) === -1) {
+              diaAvisoSelecionado = dias.length ? dias[0] : '';
+            }
+            renderizarBotoesDiasAvisos(dias);
+            renderizarAvisosDia();
+            const agora = new Date().toLocaleTimeString('pt-BR', {
+              hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo'
+            });
+            document.getElementById('subtituloAvisos').textContent =
+              'Fonte: INMET • Consultado às ' + agora + ' • Atualização automática a cada 15 min';
+          })
+          .catch(function (erro) {
+            if (!avisosInmet.length) {
+              document.getElementById('listaAvisos').innerHTML =
+                '<div class="avisos-vazio">Não foi possível consultar os avisos do INMET agora (' +
+                escaparHtml(erro && erro.message ? erro.message : 'erro') + ').</div>';
+            }
+          });
+      }
+
+      function normalizarAvisoInmet(av) {
+        let geometria = null;
+        try {
+          geometria = typeof av.poligono === 'string' ? JSON.parse(av.poligono) : av.poligono;
+        } catch (e) {
+          geometria = null;
+        }
+        const inicio = String(av.inicio || '');
+        const fim = String(av.fim || '');
+        if (!inicio) return null;
+        return {
+          id: av.id_aviso,
+          evento: av.descricao || 'Aviso',
+          severidade: av.severidade || '',
+          nivel: Number(av.id_severidade) || 0,
+          cor: av.aviso_cor || '#64748b',
+          inicio: inicio,
+          fim: fim,
+          diaInicio: inicio.slice(0, 10),
+          diaFim: (fim || inicio).slice(0, 10),
+          geometria: geometria,
+          atingeSaoCarlos: String(av.geocodes || '').split(',').indexOf(GEOCODE_SAO_CARLOS) !== -1,
+          riscos: Array.isArray(av.riscos) ? av.riscos : [],
+          instrucoes: Array.isArray(av.instrucoes) ? av.instrucoes : []
+        };
+      }
+
+      function obterDiasAvisos() {
+        const dias = {};
+        avisosInmet.forEach(function (av) {
+          let d = av.diaInicio;
+          // um aviso de vários dias aparece em cada um dos dias que cobre
+          for (let i = 0; i < 7 && d <= av.diaFim; i++) {
+            dias[d] = true;
+            const prox = new Date(d + 'T12:00:00');
+            prox.setDate(prox.getDate() + 1);
+            d = prox.toISOString().slice(0, 10);
+          }
+        });
+        return Object.keys(dias).sort();
+      }
+
+      function avisosDoDia(dia) {
+        return avisosInmet.filter(function (av) {
+          return av.diaInicio <= dia && av.diaFim >= dia;
+        });
+      }
+
+      function rotuloDiaAviso(diaIso) {
+        const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+        const amanha = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+        const dm = diaIso.slice(8, 10) + '/' + diaIso.slice(5, 7);
+        if (diaIso === hoje) return 'Hoje (' + dm + ')';
+        if (diaIso === amanha) return 'Amanhã (' + dm + ')';
+        return dm;
+      }
+
+      function renderizarBotoesDiasAvisos(dias) {
+        const caixa = document.getElementById('botoesDiasAvisos');
+        caixa.innerHTML = '';
+        dias.forEach(function (dia) {
+          const qtdSc = avisosDoDia(dia).filter(function (a) { return a.atingeSaoCarlos; }).length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-dia' + (dia === diaAvisoSelecionado ? ' is-active' : '');
+          btn.textContent = rotuloDiaAviso(dia) + (qtdSc ? ' • ' + qtdSc + ' p/ São Carlos' : '');
+          btn.addEventListener('click', function () {
+            diaAvisoSelecionado = dia;
+            renderizarBotoesDiasAvisos(dias);
+            renderizarAvisosDia();
+          });
+          caixa.appendChild(btn);
+        });
+      }
+
+      function formatarPeriodoAviso(av) {
+        const f = function (txt) {
+          // formato da API: "2026-12-07 09:00:00.000" (horário de Brasília)
+          return txt.slice(8, 10) + '/' + txt.slice(5, 7) + ' ' + txt.slice(11, 16);
+        };
+        return f(av.inicio) + ' até ' + (av.fim ? f(av.fim) : '—');
+      }
+
+      function renderizarAvisosDia() {
+        const lista = document.getElementById('listaAvisos');
+        camadaAvisos.clearLayers();
+        const avisos = avisosDoDia(diaAvisoSelecionado).sort(function (a, b) { return a.nivel - b.nivel; });
+
+        avisos.forEach(function (av) {
+          if (!av.geometria) return;
+          const camada = L.geoJSON(av.geometria, {
+            style: {
+              color: av.cor,
+              weight: av.atingeSaoCarlos ? 2 : 1,
+              fillColor: av.cor,
+              fillOpacity: 0.3,
+              opacity: 0.9
+            }
+          });
+          camada.bindPopup(
+            '<strong>' + escaparHtml(av.evento) + '</strong><br>' +
+            escaparHtml(av.severidade) + '<br>' +
+            '<span style="color:#475569">' + escaparHtml(formatarPeriodoAviso(av)) + '</span>'
+          );
+          camada.addTo(camadaAvisos);
+        });
+
+        const deSaoCarlos = avisos.filter(function (a) { return a.atingeSaoCarlos; })
+          .sort(function (a, b) { return b.nivel - a.nivel; });
+
+        if (!avisos.length) {
+          lista.innerHTML = '<div class="avisos-vazio">Nenhum aviso ativo do INMET.</div>';
+          return;
+        }
+        if (!deSaoCarlos.length) {
+          lista.innerHTML = '<div class="avisos-vazio">Nenhum aviso do INMET para São Carlos neste dia. ' +
+            'O mapa mostra os avisos em vigor em outras regiões.</div>';
+          return;
+        }
+
+        lista.innerHTML = '';
+        deSaoCarlos.forEach(function (av) {
+          const card = document.createElement('article');
+          card.className = 'aviso-card';
+          card.style.setProperty('--cor-aviso', av.cor);
+          const itens = function (arr) {
+            return arr.map(function (t) { return '<li>' + escaparHtml(t) + '</li>'; }).join('');
+          };
+          card.innerHTML =
+            '<div class="aviso-topo">' +
+              '<span class="aviso-titulo">' + escaparHtml(av.evento) + '</span>' +
+              '<span class="aviso-selo">' + escaparHtml(av.severidade) + '</span>' +
+            '</div>' +
+            '<div class="aviso-periodo">Vale para São Carlos • ' + escaparHtml(formatarPeriodoAviso(av)) + '</div>' +
+            (av.riscos.length ? '<details><summary>Riscos</summary><ul>' + itens(av.riscos) + '</ul></details>' : '') +
+            (av.instrucoes.length ? '<details><summary>O que fazer</summary><ul>' + itens(av.instrucoes) + '</ul></details>' : '');
+          lista.appendChild(card);
+        });
       }
 
       function definirEstadoCarregamento(carregando, tipo, mensagem) {
