@@ -295,11 +295,23 @@ function buscarDadosCemaden_() {
     opcoes.headers.token = token;
   }
 
+  if (cemadenForaDoAr_()) {
+    throw new Error(MSG_CEMADEN_FORA_DO_AR);
+  }
+
   let resposta;
+  const inicioFetch = Date.now();
   try {
     resposta = UrlFetchApp.fetch(url, opcoes);
   } catch (erroRede) {
-    throw new Error('Falha de comunicação com o servidor do CEMADEN: ' + erroRede.message);
+    marcarCemadenForaDoAr_();
+    throw new Error(MSG_CEMADEN_FORA_DO_AR + ' (' + erroRede.message + ')');
+  }
+  // resposta muito lenta = serviço instável: evita prender o painel nas próximas aberturas
+  if (Date.now() - inicioFetch > SEGUNDOS_CEMADEN_LENTO * 1000) {
+    marcarCemadenForaDoAr_();
+  } else {
+    limparCemadenForaDoAr_();
   }
 
   const codigoHttp = resposta.getResponseCode();
@@ -731,7 +743,7 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
 
   // Na primeira abertura ou quando a última coleta estiver defasada (> 15 min / dia anterior),
   // dispara coleta automática em tempo real no CEMADEN
-  if (estacoes.length === 0 || coletaEstaDesatualizada_(estacoes, agora)) {
+  if ((estacoes.length === 0 || coletaEstaDesatualizada_(estacoes, agora)) && !(estacoes.length > 0 && cemadenForaDoAr_())) {
     try {
       coletarDadosCemaden();
       estacoes = lerRegistrosAba_(estrutura.abaUltima);
@@ -865,6 +877,7 @@ function obterDadosDashboard(diasHistorico, filtroPeriodo) {
 
   return {
     sucesso: true,
+    cemadenForaDoAr: cemadenForaDoAr_(),
     diasHistorico: dias,
     ultimaAtualizacao: ultimaAtualizacao,
     fonte: fonte || (PED_TOKEN.trim() ? 'CEMADEN_PED_API' : 'CEMADEN_PUBLICO_SP'),
@@ -1810,9 +1823,22 @@ function obterHorariosChuvaDia(dataIsoOpcional) {
     return !est.inativa && est.id;
   });
 
+  if (cemadenForaDoAr_('HORARIO')) {
+    throw new Error(MSG_CEMADEN_FORA_DO_AR);
+  }
+
   const resHorarios = buscarSeriesHorariasCemaden_(estacoesAtivas);
   if (resHorarios.totalSucesso === 0) {
+    if (resHorarios.falhaDeRede || resHorarios.lento) {
+      marcarCemadenForaDoAr_('HORARIO');
+      throw new Error(MSG_CEMADEN_FORA_DO_AR);
+    }
     throw new Error('Falha ao consultar os horários de chuva no CEMADEN. Tente novamente em alguns instantes.');
+  }
+  if (resHorarios.lento) {
+    marcarCemadenForaDoAr_('HORARIO');
+  } else {
+    limparCemadenForaDoAr_('HORARIO');
   }
 
   // Mantém Historico_Diario sincronizado com os totais reais 00h–23h59 de Brasília
@@ -1869,6 +1895,8 @@ function buscarSeriesHorariasCemaden_(estacoesAlvo) {
   const porDiaHoraEstacao = {};
   const estacoesConsultadasMapa = {};
   let totalSucesso = 0;
+  let falhasDeRede = 0;
+  let lento = false;
 
   let pendentes = alvos.map(function (alvo) {
     const nomeEst = normalizarNomeEstacaoCanonico_(alvo.nome || ('Estação ' + alvo.id));
@@ -1892,11 +1920,17 @@ function buscarSeriesHorariasCemaden_(estacoesAlvo) {
     });
 
     let respostas = null;
+    const inicioFetch = Date.now();
     try {
       respostas = UrlFetchApp.fetchAll(requisicoes);
+      if (Date.now() - inicioFetch > SEGUNDOS_CEMADEN_LENTO * 1000) {
+        lento = true;
+      }
     } catch (erroRede) {
       Logger.log('Tentativa ' + (tentativa + 1) + ' fetchAll falhou: ' + erroRede.message);
-      continue;
+      falhasDeRede++;
+      // servidor inacessível: não adianta insistir (evita deixar o painel esperando)
+      break;
     }
 
     const proximosPendentes = [];
@@ -1937,7 +1971,9 @@ function buscarSeriesHorariasCemaden_(estacoesAlvo) {
   return {
     porDiaHoraEstacao: porDiaHoraEstacao,
     estacoesLista: estacoesLista,
-    totalSucesso: totalSucesso
+    totalSucesso: totalSucesso,
+    falhaDeRede: falhasDeRede > 0,
+    lento: lento
   };
 }
 
@@ -2387,4 +2423,44 @@ function formatarRotuloDiaHorario_(dataIso, hojeIso, ontemIso) {
   if (dataIso === hojeIso) return 'Hoje (' + curto + ')';
   if (dataIso === ontemIso) return 'Ontem (' + curto + ')';
   return curto;
+}
+
+
+/* =========================================================================
+ * CEMADEN FORA DO AR
+ * Quando o servidor do CEMADEN não responde, guarda um aviso por 5 min para
+ * que o painel não fique esperando a cada abertura e mostre a mensagem certa.
+ * ========================================================================= */
+const MSG_CEMADEN_FORA_DO_AR = 'CEMADEN_FORA_DO_AR: o servidor de dados do CEMADEN está fora do ar no momento.';
+const CHAVE_CEMADEN_FORA_DO_AR = 'CEMADEN_FORA_DO_AR';
+const MINUTOS_CEMADEN_FORA_DO_AR = 5;
+const SEGUNDOS_CEMADEN_LENTO = 20;
+
+// servico: vazio = coleta principal; 'HORARIO' = série horária (servidor separado)
+function chaveCemadenForaDoAr_(servico) {
+  return CHAVE_CEMADEN_FORA_DO_AR + (servico ? '_' + servico : '');
+}
+
+function cemadenForaDoAr_(servico) {
+  try {
+    return CacheService.getScriptCache().get(chaveCemadenForaDoAr_(servico)) === '1';
+  } catch (_e) {
+    return false;
+  }
+}
+
+function marcarCemadenForaDoAr_(servico) {
+  try {
+    CacheService.getScriptCache().put(chaveCemadenForaDoAr_(servico), '1', MINUTOS_CEMADEN_FORA_DO_AR * 60);
+  } catch (_e) {
+    // cache indisponível: segue sem o aviso
+  }
+}
+
+function limparCemadenForaDoAr_(servico) {
+  try {
+    CacheService.getScriptCache().remove(chaveCemadenForaDoAr_(servico));
+  } catch (_e) {
+    // cache indisponível: nada a fazer
+  }
 }
