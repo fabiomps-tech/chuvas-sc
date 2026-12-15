@@ -1846,18 +1846,44 @@
         return true;
       }
 
+      /* Reconexão automática: enquanto o CEMADEN estiver fora do ar, tenta de novo
+       * a cada 3 minutos e atualiza o painel sozinho quando o serviço voltar. */
+      const INTERVALO_RECONEXAO_CEMADEN_MS = 3 * 60 * 1000;
+      let timerReconexaoCemaden = null;
+
+      function agendarReconexaoCemaden() {
+        if (timerReconexaoCemaden) return;
+        timerReconexaoCemaden = setInterval(function () {
+          if (document.hidden || operacaoEmAndamento) return;
+          carregarDashboard();
+        }, INTERVALO_RECONEXAO_CEMADEN_MS);
+      }
+
+      function pararReconexaoCemaden() {
+        if (timerReconexaoCemaden) clearInterval(timerReconexaoCemaden);
+        timerReconexaoCemaden = null;
+      }
+
       function carregarDashboard() {
         if (!verificarAmbienteAppsScript()) {
           return;
         }
         const dias = Number(el.seletorDias.value) || 30;
         definirEstadoCarregamento(true, 'is-loading', 'Carregando dados da planilha...');
+        const avisoLentidao = setTimeout(function () {
+          if (operacaoEmAndamento) {
+            definirEstadoCarregamento(true, 'is-loading',
+              'Buscando dados novos no CEMADEN, que está respondendo devagar agora. Aguarde...');
+          }
+        }, 15000);
 
         google.script.run
           .withSuccessHandler(function (dados) {
+            clearTimeout(avisoLentidao);
             renderizarDashboard(dados);
           })
           .withFailureHandler(function (erro) {
+            clearTimeout(avisoLentidao);
             definirEstadoCarregamento(false, 'is-error', extrairMensagemErro(erro));
           })
           .obterDadosDashboard(dias, filtroPeriodoAtual);
@@ -2017,7 +2043,12 @@
         const resumoStatus = inativas > 0
           ? ('Painel atualizado (' + ativas + ' estações ativas e ' + inativas + ' sem transmissão recente).')
           : ('Painel atualizado (' + ativas + ' estações monitoradas em São Carlos).');
-        definirEstadoCarregamento(false, 'is-success', mensagemPersonalizada || resumoStatus);
+        if (dados.cemadenForaDoAr) {
+          definirEstadoCarregamento(false, 'is-error', 'O CEMADEN está fora do ar no momento. O painel mostra os últimos dados salvos e se atualiza sozinho quando o serviço voltar.');
+          agendarReconexaoCemaden();
+        } else {
+          definirEstadoCarregamento(false, 'is-success', mensagemPersonalizada || resumoStatus);
+        }
 
         carregarHorariosChuva(dataHorarioSelecionada);
       }
@@ -2559,7 +2590,13 @@
           })
           .withFailureHandler(function (erro) {
             el.statusHorarios.hidden = false;
-            el.statusHorarios.textContent = 'Não foi possível carregar os horários de chuva: ' + extrairMensagemErro(erro);
+            const msgErroHorarios = extrairMensagemErro(erro);
+            if (String(msgErroHorarios).indexOf('CEMADEN_FORA_DO_AR') !== -1) {
+              el.statusHorarios.textContent = 'O CEMADEN está fora do ar no momento, por isso os horários de chuva não aparecem. O painel tenta de novo a cada 3 minutos e eles voltam sozinhos.';
+              agendarReconexaoCemaden();
+            } else {
+              el.statusHorarios.textContent = 'Não foi possível carregar os horários de chuva: ' + msgErroHorarios;
+            }
             el.resumoHorarios.hidden = true;
             el.gradeHoras24.hidden = true;
             el.wrapTabelaHorarios.hidden = true;
@@ -2568,6 +2605,7 @@
       }
 
       function renderizarHorariosChuva(dados) {
+        pararReconexaoCemaden();
         if (!dados || !dados.sucesso) {
           el.statusHorarios.hidden = false;
           el.statusHorarios.textContent = 'Dados horários indisponíveis no momento.';
